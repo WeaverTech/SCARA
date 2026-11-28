@@ -48,6 +48,8 @@ cd sim    && python3 -m pytest -q
 cd cad/v2 && python3 -m pytest -q test_stiffness.py
 ```
 
+To samo, plus kompilację `src/main` na Mega 2560 (`arduino-cli`, AccelStepper, Servo), robi CI w `.github/workflows/ci.yml` przy każdym pushu na `main` i przy każdym PR. Kolejne zadania są w [`docs/ROADMAP.md`](docs/ROADMAP.md).
+
 Model 3D v2 (`cad/v2/z_gantry_v2.py`, `render.py`) potrzebuje CadQuery i PyVista z `cad/v2/requirements.txt`. Sam test sztywności ich nie wymaga. Ramię w eksporcie STEP jest wczytywane z `cad/v1/SCARA.step`.
 
 Panel bez robota: `uvicorn backend.main:app --host 127.0.0.1 --port 8000` w `webapp/`, w GUI port `sim`.

@@ -1,5 +1,13 @@
 # SCARA
 
+[![CI](https://github.com/WeaverTech/SCARA/actions/workflows/ci.yml/badge.svg)](https://github.com/WeaverTech/SCARA/actions/workflows/ci.yml) · licencja [MIT](LICENSE)
+
+> **In English.** A desktop SCARA arm I design and build myself: 2020 aluminium frame, two 3D-printed cycloidal reducers (shoulder 20:1, elbow 14:1), Z column and a rotating end effector. The repository holds the whole software stack:
+> Arduino Mega 2560 firmware (C++, AccelStepper, own serial protocol, inverse kinematics, homing),
+> a browser teach pendant (FastAPI + WebSocket backend, vanilla JS canvas frontend, linear interpolation, point/program storage, built-in protocol simulator so it runs without hardware),
+> a Python serial client, a kinematics/URDF/PyBullet simulation and a parametric CadQuery model with a beam-stiffness analysis of the next Z axis.
+> Tests run on every push (Python suites + firmware compile for Mega 2560). Documentation is in Polish; planned software work is listed in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+
 Robot SCARA na profilach aluminiowych 2020, z dwiema przekładniami cykloidalnymi (bark i łokieć), osią Z i obrotowym efektorem. Elektronika: Arduino Mega 2560, 4× TB6600, 4× NEMA 17, gripper SG90.
 
 **Pracuj z gałęzi `main`.** Innych gałęzi nie ma. Zamknięte PR-y #1–#4 są starsze i sprzeczne z tym stanem — opis w [`docs/HISTORY.md`](docs/HISTORY.md).
@@ -16,6 +24,7 @@ Robot SCARA na profilach aluminiowych 2020, z dwiema przekładniami cykloidalnym
 | wołać firmware z Pythona | [`host/README.md`](host/README.md) |
 | liczyć kinematykę / URDF | [`sim/README.md`](sim/README.md) |
 | oglądać CAD v1 albo propozycję osi Z v2 | [`cad/README.md`](cad/README.md) |
+| wziąć kolejne zadanie programistyczne | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
 | kontynuować pracę jako agent | [`AGENTS.md`](AGENTS.md) |
 
 ## Mapa katalogów
