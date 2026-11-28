@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # pybullet (sim) i cadquery/pyvista (cad/v2) nie sa potrzebne do testow
+      - run: pip install -r webapp/requirements.txt numpy pytest
+      - name: webapp
+        working-directory: webapp
+        run: python -m pytest tests/ -q
+      - name: sim
+        working-directory: sim
+        run: python -m pytest -q test_kinematics.py
+      - name: cad/v2 stiffness
+        working-directory: cad/v2
+        run: python -m pytest -q test_stiffness.py
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr
+          arduino-cli lib install AccelStepper Servo
+      - run: arduino-cli compile --fqbn arduino:avr:mega src/main
