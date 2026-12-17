@@ -3,3 +3,8 @@ __pycache__/
 .pytest_cache/
 .venv/
 .vscode/
+
+# colcon (ros2/)
+build/
+install/
+log/

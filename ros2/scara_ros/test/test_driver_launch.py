@@ -1,0 +1,91 @@
+"""Test integracyjny ROS 2: driver na symulatorze, joint_states, home, move_to.
+
+Uruchamiany przez `colcon test` (launch_testing). Wymaga zbudowanego pakietu.
+"""
+
+import math
+import time
+import unittest
+
+import launch
+import launch_ros.actions
+import launch_testing.actions
+import pytest
+import rclpy
+from geometry_msgs.msg import Point
+from sensor_msgs.msg import JointState
+from std_srvs.srv import SetBool, Trigger
+
+L1_MM, L2_MM = 139.928, 140.0
+
+
+@pytest.mark.launch_test
+def generate_test_description():
+    driver = launch_ros.actions.Node(
+        package="scara_ros", executable="scara_driver", name="scara_driver",
+        parameters=[{"port": "sim", "rate_hz": 20.0}], output="screen")
+    return launch.LaunchDescription([driver, launch_testing.actions.ReadyToTest()]), {}
+
+
+class TestScaraDriver(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        rclpy.init()
+
+    @classmethod
+    def tearDownClass(cls):
+        rclpy.shutdown()
+
+    def setUp(self):
+        self.node = rclpy.create_node("scara_driver_test")
+        self.joints = None
+        self.node.create_subscription(JointState, "/joint_states", self._on_joints, 10)
+
+    def tearDown(self):
+        self.node.destroy_node()
+
+    def _on_joints(self, msg):
+        self.joints = dict(zip(msg.name, msg.position))
+
+    def _spin_until(self, predicate, timeout):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            rclpy.spin_once(self.node, timeout_sec=0.05)
+            if predicate():
+                return True
+        return False
+
+    def _call(self, srv_type, name, request):
+        client = self.node.create_client(srv_type, name)
+        self.assertTrue(client.wait_for_service(timeout_sec=10.0), name)
+        future = client.call_async(request)
+        rclpy.spin_until_future_complete(self.node, future, timeout_sec=10.0)
+        return future.result()
+
+    def test_home_then_move(self):
+        self.assertTrue(self._spin_until(lambda: self.joints is not None, 15.0),
+                        "brak /joint_states")
+        self.assertEqual(set(self.joints), {"z_lift", "shoulder", "elbow", "tool"})
+
+        res = self._call(Trigger, "/scara_driver/home", Trigger.Request())
+        self.assertTrue(res.success, res.message)
+
+        res = self._call(SetBool, "/scara_driver/grip", SetBool.Request(data=True))
+        self.assertTrue(res.success, res.message)
+
+        pub = self.node.create_publisher(Point, "/scara_driver/move_to", 10)
+        target = Point(x=0.15, y=0.05, z=0.01)
+        time.sleep(0.5)
+        pub.publish(target)
+
+        def reached():
+            if self.joints is None:
+                return False
+            t1, t2 = self.joints["shoulder"], self.joints["elbow"]
+            x = L1_MM * math.cos(t1) + L2_MM * math.cos(t1 + t2)
+            y = L1_MM * math.sin(t1) + L2_MM * math.sin(t1 + t2)
+            return (abs(x - 150.0) < 0.5 and abs(y - 50.0) < 0.5
+                    and abs(self.joints["z_lift"] - 0.01) < 1e-3)
+
+        self.assertTrue(self._spin_until(reached, 40.0),
+                        f"robot nie dojechal do celu, stawy: {self.joints}")

@@ -24,6 +24,30 @@ jobs:
       - name: cad/v2 stiffness
         working-directory: cad/v2
         run: python -m pytest -q test_stiffness.py
+      - name: ros2 protocol (bez ROS)
+        working-directory: ros2/scara_ros
+        run: python -m pytest -q test/test_protocol.py
+
+  ros2:
+    runs-on: ubuntu-latest
+    container: ros:jazzy-ros-base
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-serial python3-pytest \
+            ros-jazzy-robot-state-publisher ros-jazzy-launch-testing-ros \
+            ros-jazzy-rosbag2-storage-mcap
+      - name: colcon build + test (driver na symulatorze protokolu)
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --base-paths ros2
+          source install/setup.bash
+          colcon test --base-paths ros2 --event-handlers console_direct+
+          colcon test-result --verbose
 
   firmware:
     runs-on: ubuntu-latest
