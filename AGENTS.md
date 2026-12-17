@@ -34,6 +34,7 @@ Piny, przełożenie J1 20:1, przełożenie J2 **14:1**, mikrokrok 1/16 i wersja 
 | `webapp/` | GUI teach pendant, FastAPI, port `sim` | `webapp/README.md` |
 | `host/` | klient szeregowy | `host/README.md` |
 | `sim/` | FK/IK, URDF, PyBullet | `sim/README.md` |
+| `ros2/scara_ros/` | driver ROS 2 Jazzy, launch, rosbag | `ros2/scara_ros/README.md` |
 | `cad/v1/` | STEP i rendery zbudowanego modelu | `cad/README.md` |
 | `cad/v2/` | model CadQuery nowej osi Z, sztywność, rendery | `cad/v2/README.md` |
 | `docs/` | stan, okablowanie, historia | `docs/README.md` |
@@ -46,7 +47,10 @@ Kinematyka w milimetrach jest zdublowana: `sim/kinematics.py` (metry) i `webapp/
 cd webapp && python3 -m pytest tests/ -q
 cd sim    && python3 -m pytest -q
 cd cad/v2 && python3 -m pytest -q test_stiffness.py
+cd ros2/scara_ros && python3 -m pytest -q test/test_protocol.py   # bez ROS
 ```
+
+Pełny test pakietu ROS 2 (`colcon test --base-paths ros2`) wymaga ROS 2 Jazzy; CI robi go w kontenerze `ros:jazzy-ros-base`.
 
 To samo, plus kompilację `src/main` na Mega 2560 (`arduino-cli`, AccelStepper, Servo), robi CI w `.github/workflows/ci.yml` przy każdym pushu na `main` i przy każdym PR. Kolejne zadania są w [`docs/ROADMAP.md`](docs/ROADMAP.md).
 

@@ -5,6 +5,7 @@
 > **In English.** A desktop SCARA arm I design and build myself: 2020 aluminium frame, two 3D-printed cycloidal reducers (shoulder 20:1, elbow 14:1), Z column and a rotating end effector. The repository holds the whole software stack:
 > Arduino Mega 2560 firmware (C++, AccelStepper, own serial protocol, inverse kinematics, homing),
 > a browser teach pendant (FastAPI + WebSocket backend, vanilla JS canvas frontend, linear interpolation, point/program storage, built-in protocol simulator so it runs without hardware),
+> a ROS 2 (Jazzy) driver package with launch, rosbag recording and launch_testing,
 > a Python serial client, a kinematics/URDF/PyBullet simulation and a parametric CadQuery model with a beam-stiffness analysis of the next Z axis.
 > Tests run on every push (Python suites + firmware compile for Mega 2560). Documentation is in Polish; planned software work is listed in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
@@ -23,6 +24,7 @@ Robot SCARA na profilach aluminiowych 2020, z dwiema przekładniami cykloidalnym
 | sterować robotem z przeglądarki | [`webapp/README.md`](webapp/README.md) |
 | wołać firmware z Pythona | [`host/README.md`](host/README.md) |
 | liczyć kinematykę / URDF | [`sim/README.md`](sim/README.md) |
+| sterować robotem z ROS 2 (Jazzy) | [`ros2/scara_ros/README.md`](ros2/scara_ros/README.md) |
 | oglądać CAD v1 albo propozycję osi Z v2 | [`cad/README.md`](cad/README.md) |
 | wziąć kolejne zadanie programistyczne | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
 | kontynuować pracę jako agent | [`AGENTS.md`](AGENTS.md) |
@@ -34,6 +36,7 @@ src/main/     firmware Arduino (config.h + main.ino), SCARA-FW 2.2
 webapp/       teach pendant: FastAPI + przeglądarka, jog, punkty, programy
 host/         cienki klient szeregowy (pyserial)
 sim/          kinematyka, URDF, testy, symulacja PyBullet
+ros2/         pakiet ROS 2 scara_ros: driver, launch, rosbag, testy
 cad/v1/       model Fusion, który jest w CAD (STEP + rendery)
 cad/v2/       propozycja nowej osi Z — nie jest zbudowana i nie jest we firmware
 docs/         stan projektu, okablowanie, historia wrzutów
