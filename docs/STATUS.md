@@ -11,6 +11,7 @@ Data opisu: 2026-11-12. Źródła: pliki na `main`, pomiary z `cad/v1/SCARA.step
 | Panel | Teach pendant w przeglądarce, punkty, programy, interpolacja liniowa, port `sim`. | `webapp/` |
 | Klient | Ten sam protokół, bez GUI. | `host/scara_client.py` |
 | Symulacja | FK/IK i URDF ze stałymi firmware (nie ze STEP). | `sim/` |
+| ROS 2 | Pakiet `scara_ros` (Jazzy): `/joint_states` zgodne z URDF, `move_to`, serwisy `home`/`grip`/`stop`, launch z `robot_state_publisher` i rosbagiem. Sprawdzony na symulatorze protokołu; na robocie jeszcze nie. | `ros2/scara_ros/` |
 | Oś Z v2 | Propozycja: 3× wałek 12 mm w trójkącie 140 mm, silnik J1 w środku, śruba T8, zabudowa. Niezbudowana. Firmware jej nie zna. | `cad/v2/` |
 
 Łańcuch kinematyczny, który obsługuje kod: **Z → bark J1 (20:1) → łokieć J2 (14:1) → efektor (pasek)**. Czwarty silnik jest w użyciu. `ELBOW_PRESENT` w `config.h` (`1` = łokieć jest) pozwala pominąć drugą przekładnię na czas testów.
