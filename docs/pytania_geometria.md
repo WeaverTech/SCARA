@@ -20,6 +20,8 @@ Agent od software dopisuje tu pytania. Czat projektowy odpowiada i, jeśli trzeb
 
 **P7. Pierwsze bazowanie przy skręconym barku.** Kolejność Z → J2 → J1 jest bezpieczna tylko wtedy, gdy na starcie |J1| < 60°. Po włączeniu zasilania firmware nie zna J1, a po każdym bazowaniu bark stoi przy −102°, czyli w strefie, w której J2 jadące do krańcówki (−115°) uderzy w wózek (kontakt ok. 95–108°). Założenie: gdy J1 jest znane, firmware sam odjeżdża na 0 albo odmawia; gdy nieznane, odpowiada operator. Czy da się przenieść krańcówkę J2 na drugą stronę albo bliżej niż 90°? — pyta: agent software.
 
+**P8. Opadanie osi Z po E-STOP.** `ESTOP` i `LIMIT_HIT` odłączają wszystkie sterowniki, także Z. Śruba T8x8 (skok 8 mm) może nie być samohamowna, więc ramię może opaść po utracie prądu. Założenie: zostaje odłączanie wszystkich osi. Czy ramię opada pod własnym ciężarem i czy Z ma zostać pod prądem albo dostać hamulec? — pyta: agent software.
+
 ## Zamknięte
 
 (brak)

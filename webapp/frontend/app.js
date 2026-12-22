@@ -69,6 +69,7 @@ function handleEvent(ev) {
     toast(ev.detail);
   } else if (ev.type === "linear") {
     if (ev.state === "error") toast("Ruch liniowy: " + ev.detail);
+    else if (ev.state === "stopped") toast("Ruch liniowy zatrzymany", true);
   }
 }
 
@@ -78,6 +79,13 @@ function updateConnBadge() {
   $("badge-conn").className = "badge" + (connected ? " on" : "");
   $("btn-connect").textContent = connected ? "Rozłącz" : "Połącz";
   $("btn-connect").className = connected ? "" : "primary";
+}
+
+// Nazwy punktow i programow wpisuje uzytkownik - nie moga trafic do innerHTML wprost.
+function esc(text) {
+  const el = document.createElement("span");
+  el.textContent = text;
+  return el.innerHTML;
 }
 
 function fmt(v, digits = 1) {
@@ -199,6 +207,10 @@ $("btn-estop").onclick = () => guarded(async () => {
   await api("/api/estop", "POST");
   toast("E-STOP: sterowniki odłączone, wymagany HOME");
 });
+$("btn-enable").onclick = () => guarded(async () => {
+  await api("/api/enable", "POST");
+  toast("Silniki załączone — pozycja nadal wymaga HOME", true);
+});
 $("btn-grip-open").onclick = () => guarded(() => api("/api/grip", "POST", { closed: false }));
 $("btn-grip-close").onclick = () => guarded(() => api("/api/grip", "POST", { closed: true }));
 
@@ -225,7 +237,7 @@ async function loadPoints() {
   list.innerHTML = "";
   points.forEach(p => {
     const li = document.createElement("li");
-    li.innerHTML = `<span class="grow"><b>${p.name}</b>
+    li.innerHTML = `<span class="grow"><b>${esc(p.name)}</b>
       <small>(${p.x.toFixed(1)}, ${p.y.toFixed(1)}, Z${p.z.toFixed(1)})</small></span>`;
     const go = document.createElement("button");
     go.textContent = "Go";
@@ -299,7 +311,7 @@ function renderSteps(activeIndex = null) {
   editorSteps.forEach((s, i) => {
     const li = document.createElement("li");
     if (i === activeIndex) li.classList.add("active-step");
-    li.innerHTML = `<span class="grow">${i + 1}. ${STEP_LABELS[s.type](s)}</span>`;
+    li.innerHTML = `<span class="grow">${i + 1}. ${esc(STEP_LABELS[s.type](s))}</span>`;
     const up = document.createElement("button");
     up.textContent = "↑";
     up.onclick = () => {

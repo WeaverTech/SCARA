@@ -28,6 +28,9 @@ jobs:
         working-directory: ros2/scara_ros
         run: python -m pytest -q test/test_protocol.py
 
+      - name: host
+        working-directory: host
+        run: python -m pytest -q
       # prawdziwy main.ino skompilowany g++ z atrapa sprzetu
       - name: firmware (logika na PC)
         run: python -m pytest -q tests/firmware

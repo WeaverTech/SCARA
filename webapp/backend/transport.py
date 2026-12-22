@@ -7,10 +7,11 @@ wiec cala reszta backendu nie widzi roznicy.
 
 from __future__ import annotations
 
+import math
 import time
 from collections import deque
 from threading import Lock
-from typing import Deque, List, Optional
+from typing import Deque, List, Optional, Tuple
 
 from . import kinematics_mm as kin
 
@@ -25,6 +26,7 @@ HOMING_BACKOFF_J1_DEG = 4.5
 HOMING_BACKOFF_Z_MM = 2.0
 J2_AFTER_HOMING_DEG = 0.0
 J2_SETHOME_ALL_DEG = 0.0
+SIM_HOMING_TIME_S = 0.3
 
 
 class SerialTransport:
@@ -117,6 +119,11 @@ class SimulatedTransport:
         self.grip_closed = False
         self.speed_pct = 100
         self._done_pending = False
+        self.enabled = True
+        # Homing w toku: (os, czas konca) i odpowiedzi odlozone do jego konca.
+        self._homing: Optional[Tuple[str, float]] = None
+        self._deferred: List[str] = []
+        self.homing_time = SIM_HOMING_TIME_S
 
     @property
     def homed(self) -> bool:
@@ -135,6 +142,8 @@ class SimulatedTransport:
         deadline = time.monotonic() + timeout
         while True:
             with self._lock:
+                if self._homing and time.monotonic() >= self._homing[1]:
+                    self._finish_homing()
                 if self._out:
                     return self._out.popleft()
                 if self._done_pending and not self._any_moving():
@@ -172,17 +181,26 @@ class SimulatedTransport:
             return self._path_collides(now, target, self.j2.position(now))
         return self._path_collides(now, self.j1.position(now), target)
 
+    @staticmethod
+    def _number(text: str) -> float:
+        """Jak parseNumber() w firmware: NAN/INF to blad, nie liczba."""
+        value = float(text)
+        if not math.isfinite(value):
+            raise ValueError(text)
+        return value
+
     def _parse_param(self, args: str, key: str) -> Optional[float]:
+        """None = brak parametru; niepoprawna liczba rzuca ValueError."""
         for token in args.split():
             if token.startswith(key):
-                try:
-                    return float(token[len(key):])
-                except ValueError:
-                    return None
+                return self._number(token[len(key):])
         return None
 
     def _process(self, cmd: str) -> None:
         now = time.monotonic()
+        if self._homing:
+            self._process_during_homing(cmd)
+            return
         busy = self._any_moving()
         head = cmd.split(" ", 1)[0]
         if busy and head not in ("STOP", "ESTOP", "STATUS", "PING", "SPEED", "GRIP"):
@@ -200,13 +218,19 @@ class SimulatedTransport:
         elif cmd == "HOME" or cmd.startswith("HOME "):
             self._home(cmd[4:].strip())
         elif cmd.startswith("MOVE "):
-            self._move(cmd[5:], now)
+            try:
+                self._move(cmd[5:], now)
+            except ValueError:
+                self._err("BAD_CMD", "niepoprawna liczba")
         elif cmd.startswith("JOGR "):
             self._jog_relative(cmd[5:], now)
         elif cmd.startswith("JOG "):
             self._jog(cmd[4:], now)
         elif cmd.startswith("IK "):
-            self._ik(cmd[3:])
+            try:
+                self._ik(cmd[3:])
+            except ValueError:
+                self._err("BAD_CMD", "niepoprawna liczba")
         elif cmd.startswith("SPEED "):
             self._speed(cmd[6:])
         elif cmd.startswith("GRIP "):
@@ -215,13 +239,14 @@ class SimulatedTransport:
             self._stop(now)
             self._reply("OK")
         elif cmd == "ESTOP":
-            self._stop(now)
-            self.homed = False
+            self._estop(now)
             self._reply("OK")
-        elif cmd in ("ENABLE",):
+        elif cmd == "ENABLE":
+            self.enabled = True
             self._reply("OK")
         elif cmd == "DISABLE":
             self.homed = False
+            self.enabled = False
             self._reply("OK")
         else:
             self._err("BAD_CMD", "nieznana komenda")
@@ -254,8 +279,13 @@ class SimulatedTransport:
         if axis == "J1" and not self.homed_j2:
             self._err("NOT_HOMED", "najpierw HOME J2 (lokiec musi byc na 0)")
             return
-        time.sleep(0.3)
+        self.enabled = True
+        self._homing = (axis, time.monotonic() + self.homing_time)
+
+    def _finish_homing(self) -> None:
         # Kolejnosc jak w firmware: Z -> J2 -> J2 na 0 -> J1.
+        assert self._homing is not None
+        axis = self._homing[0]
         if axis in ("", "Z"):
             self.z.jump_to(kin.Z_HOME_POS_MM + HOMING_BACKOFF_Z_MM)
             self.homed_z = True
@@ -269,15 +299,52 @@ class SimulatedTransport:
             self.j2.jump_to(J2_AFTER_HOMING_DEG)
             self.j1.jump_to(kin.J1_HOME_POS_DEG + HOMING_BACKOFF_J1_DEG)
             self.homed_j1 = self.j1_referenced = True
-        self._reply("OK")
+        self._end_homing("OK")
+
+    def _end_homing(self, reply: str) -> None:
+        self._homing = None
+        self._reply(reply)
+        for line in self._deferred:
+            self._reply(line)
+        self._deferred.clear()
+
+    def _process_during_homing(self, cmd: str) -> None:
+        """Jak pollHomingSerial() w firmware: dzialaja tylko STOP i ESTOP."""
+        assert self._homing is not None
+        if cmd not in ("STOP", "ESTOP"):
+            self._deferred.append("ERR BUSY homing w toku - dziala tylko STOP i ESTOP")
+            return
+        # Przerwana jest pierwsza os sekwencji (w pelnym HOME: Z).
+        axis = self._homing[0]
+        if axis in ("", "Z"):
+            self.homed_z = False
+        elif axis == "J2":
+            self.homed_j2 = False
+        else:
+            self.homed_j1 = False
+            if not self.j1_referenced:
+                self.j1.jump_to(kin.J1_HOME_POS_DEG)
+                self.j1_referenced = True
+        if cmd == "ESTOP":
+            self._estop(time.monotonic())
+        self._deferred.append("OK")
+        self._end_homing("ERR HOMING_FAIL przerwane przez STOP/ESTOP")
+
+    def _reject_when_disabled(self) -> bool:
+        if self.enabled:
+            return False
+        self._err("AXIS_DISABLED", "sterowniki odlaczone - ENABLE albo HOME")
+        return True
 
     def _sethome(self, args: str) -> None:
+        if self._reject_when_disabled():
+            return
         parts = args.split()
         axis = parts[0] if parts else ""
         value: Optional[float] = None
         if len(parts) > 1:
             try:
-                value = float(parts[1])
+                value = self._number(parts[1])
             except ValueError:
                 self._err("BAD_CMD", "niepoprawna wartosc")
                 return
@@ -304,13 +371,15 @@ class SimulatedTransport:
         self._reply("OK")
 
     def _jog_relative(self, args: str, now: float) -> None:
+        if self._reject_when_disabled():
+            return
         parts = args.split()
         if len(parts) != 2:
             self._err("BAD_CMD", "uzycie: JOGR J1|J2|Z|TOOL <delta>")
             return
         axis_name, raw = parts
         try:
-            delta = float(raw)
+            delta = self._number(raw)
         except ValueError:
             self._err("BAD_CMD", "niepoprawna wartosc")
             return
@@ -386,7 +455,7 @@ class SimulatedTransport:
             return
         axis, raw = parts
         try:
-            value = float(raw)
+            value = self._number(raw)
         except ValueError:
             self._err("BAD_CMD", "niepoprawna wartosc")
             return
@@ -450,7 +519,13 @@ class SimulatedTransport:
     def _stop(self, now: float) -> None:
         for axis in (self.j1, self.j2, self.z, self.tool):
             axis.jump_to(axis.position(now))
-        self._done_pending = False
+        # Po STOP firmware konczy hamowanie i wysyla DONE - _done_pending zostaje.
+
+    def _estop(self, now: float) -> None:
+        self._stop(now)
+        self._done_pending = False  # po ESTOP firmware nie wysyla DONE
+        self.homed = False
+        self.enabled = False
 
 
 def list_serial_ports() -> List[dict]:

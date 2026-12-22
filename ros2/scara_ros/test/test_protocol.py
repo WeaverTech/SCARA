@@ -2,6 +2,7 @@
 
 import math
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -78,3 +79,38 @@ def test_client_reports_firmware_errors():
     with pytest.raises(FirmwareError) as err:
         client.command(format_move(500, 0))
     assert err.value.code == "OUT_OF_REACH"
+
+
+@pytest.mark.parametrize("stop", ["STOP", "ESTOP"])
+def test_urgent_interrupts_homing(stop):
+    sim = SimulatedTransport()
+    sim.homing_time = 30.0
+    client = LineClient(sim)
+    errors = []
+
+    def home():
+        try:
+            client.command("HOME", timeout=20)
+        except FirmwareError as exc:
+            errors.append(exc.code)
+
+    thread = threading.Thread(target=home)
+    thread.start()
+    time.sleep(0.2)
+    t0 = time.monotonic()
+    assert client.urgent(stop) == ""
+    assert time.monotonic() - t0 < 1.0
+    thread.join(1.0)
+    assert errors == ["HOMING_FAIL"]
+    assert client.command("PING") == "PONG"
+
+
+def test_limit_hit_does_not_shift_replies():
+    sim = SimulatedTransport()
+    seen = []
+    client = LineClient(sim, on_async_error=lambda exc: seen.append(exc.code))
+    client.command("PING")
+    sim._out.append("ERR LIMIT_HIT osie: J1 - wymagany ponowny HOME")
+    assert client.command("PING") == "PONG"
+    assert client.status().state == "IDLE"
+    assert seen == ["LIMIT_HIT"]

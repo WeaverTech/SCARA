@@ -14,6 +14,7 @@ import pytest
 import rclpy
 from geometry_msgs.msg import Point
 from sensor_msgs.msg import JointState
+from std_msgs.msg import String
 from std_srvs.srv import SetBool, Trigger
 
 L1_MM, L2_MM = 139.93, 140.0  # YAML: ramie.L1_mm, ramie.L2_mm
@@ -89,3 +90,25 @@ class TestScaraDriver(unittest.TestCase):
 
         self.assertTrue(self._spin_until(reached, 40.0),
                         f"robot nie dojechal do celu, stawy: {self.joints}")
+
+        # E-STOP kasuje homing i odlacza sterowniki; ENABLE je zalacza.
+        for name in ("stop", "estop", "enable"):
+            res = self._call(Trigger, f"/scara_driver/{name}", Trigger.Request())
+            self.assertTrue(res.success, res.message)
+        states = []
+        self.node.create_subscription(String, "/scara_driver/state",
+                                      lambda msg: states.append(msg.data), 10)
+        self.assertTrue(self._spin_until(lambda: "NOT_HOMED" in states, 5.0))
+
+    def test_stop_during_home(self):
+        """~/stop musi przejsc, gdy ~/home blokuje swoja grupe callbackow."""
+        self.assertTrue(self._spin_until(lambda: self.joints is not None, 15.0))
+        self._call(Trigger, "/scara_driver/enable", Trigger.Request())
+        home = self.node.create_client(Trigger, "/scara_driver/home")
+        self.assertTrue(home.wait_for_service(timeout_sec=10.0))
+        self._call(Trigger, "/scara_driver/stop", Trigger.Request())  # polaczenie serwisu
+        future = home.call_async(Trigger.Request())
+        self._spin_until(lambda: False, 0.05)
+        res = self._call(Trigger, "/scara_driver/stop", Trigger.Request())
+        self.assertTrue(res.success, res.message)
+        self.assertTrue(self._spin_until(future.done, 5.0), "home nie wrocil")

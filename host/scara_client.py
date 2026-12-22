@@ -49,6 +49,8 @@ class ScaraStatus:
 class ScaraClient:
     def __init__(self, port: str, baud: int = 115200, timeout: float = 2.0) -> None:
         self._serial = serial.Serial(port, baud, timeout=timeout)
+        self._limit_error: Optional[ScaraError] = None  # asynchroniczne LIMIT_HIT
+        self._done_seen = False  # DONE odebrane w trakcie innej komendy
         # Arduino resetuje sie przy otwarciu portu - czekamy na "READY".
         self._wait_for_ready(timeout=5.0)
 
@@ -76,38 +78,57 @@ class ScaraClient:
     def _read_line(self) -> str:
         return self._serial.readline().decode("ascii", errors="replace").strip()
 
+    @staticmethod
+    def _parse_error(line: str) -> ScaraError:
+        parts = line.split(" ", 2)
+        return ScaraError(parts[1] if len(parts) > 1 else "UNKNOWN",
+                          parts[2] if len(parts) > 2 else "")
+
+    def _start_motion(self, cmd: str) -> str:
+        """Komenda ruchu: DONE i LIMIT_HIT sprzed niej juz sie nie licza."""
+        self._done_seen = False
+        self._limit_error = None
+        return self._command(cmd)
+
     def _command(self, cmd: str, move_timeout: Optional[float] = None) -> str:
         """Wysyla komende i zwraca tresc odpowiedzi OK (bez prefiksu).
 
-        Linie "DONE" przychodzace asynchronicznie (z poprzednich ruchow)
-        sa pomijane. Rzuca ScaraError przy odpowiedzi ERR.
+        Asynchroniczne "DONE" i "ERR LIMIT_HIT" to nie sa odpowiedzi na komende:
+        sa zapamietywane dla wait_done(). Rzuca ScaraError przy odpowiedzi ERR.
         """
         self._serial.write((cmd + "\n").encode("ascii"))
         deadline = time.monotonic() + (move_timeout or self._serial.timeout or 2.0)
         while time.monotonic() < deadline:
             line = self._read_line()
-            if not line or line == "DONE" or line.startswith("READY"):
+            if line == "DONE":
+                self._done_seen = True
+                continue
+            if not line or line.startswith("READY"):
+                continue
+            if line.startswith("ERR LIMIT_HIT"):
+                self._limit_error = self._parse_error(line)
                 continue
             if line.startswith("OK"):
                 return line[2:].strip()
             if line.startswith("ERR"):
-                parts = line.split(" ", 2)
-                code = parts[1] if len(parts) > 1 else "UNKNOWN"
-                message = parts[2] if len(parts) > 2 else ""
-                raise ScaraError(code, message)
+                raise self._parse_error(line)
         raise TimeoutError(f"brak odpowiedzi na komende: {cmd!r}")
 
     def wait_done(self, timeout: float = 120.0) -> None:
         """Czeka na asynchroniczna linie DONE (koniec ruchu)."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
+            if self._limit_error is not None:
+                error, self._limit_error = self._limit_error, None
+                raise error
+            if self._done_seen:
+                self._done_seen = False
+                return
             line = self._read_line()
             if line == "DONE":
                 return
             if line.startswith("ERR"):
-                parts = line.split(" ", 2)
-                raise ScaraError(parts[1] if len(parts) > 1 else "UNKNOWN",
-                                 parts[2] if len(parts) > 2 else "")
+                raise self._parse_error(line)
         raise TimeoutError("ruch nie zakonczyl sie w zadanym czasie")
 
     # ------------------------------------------------------------- komendy
@@ -157,7 +178,7 @@ class ScaraClient:
         if tool is not None:
             cmd += f" T{tool:.3f}"
         cmd += f" E{1 if elbow_up else 0}"
-        reply = self._command(cmd)
+        reply = self._start_motion(cmd)
         joints = {
             key.lower(): float(value)
             for key, _, value in (tok.partition("=") for tok in reply.split())
@@ -169,14 +190,14 @@ class ScaraClient:
     def jog(self, axis: str, value: float, wait: bool = True,
             timeout: float = 120.0) -> None:
         """Ruch pojedynczej osi: J1/J2/TOOL w stopniach, Z w mm."""
-        self._command(f"JOG {axis.upper()} {value:.3f}")
+        self._start_motion(f"JOG {axis.upper()} {value:.3f}")
         if wait:
             self.wait_done(timeout=timeout)
 
     def jog_relative(self, axis: str, delta: float, wait: bool = True,
                      timeout: float = 120.0) -> None:
         """Jog wzgledny - dziala takze przed homingiem (homing reczny)."""
-        self._command(f"JOGR {axis.upper()} {delta:.3f}")
+        self._start_motion(f"JOGR {axis.upper()} {delta:.3f}")
         if wait:
             self.wait_done(timeout=timeout)
 

@@ -3,8 +3,13 @@ wykonywanie programow (run/pause/stop) i emisja zdarzen do GUI.
 
 Watki:
   - reader: czyta linie z transportu, rozdziela odpowiedzi / DONE / logi,
+    odpowiedzi trafiaja do komend w kolejnosci wyslania (kolejka _pending),
   - poller: cyklicznie pyta STATUS (~10 Hz) i emituje stan do GUI,
-  - runner: wykonuje program krok po kroku (osobny watek na czas RUN).
+  - sekwencja: program albo ruch liniowy, najwyzej jedna naraz.
+
+STOP i ESTOP omijaja _cmd_lock: najpierw ustawiaja _abort, potem od razu pisza na
+port, a dopiero na koncu czekaja na watek sekwencji. Zapis i sprawdzenie _abort sa
+pod jednym _write_lock, wiec sekwencja nie wysle juz ruchu po STOP.
 
 Zdarzenia (callback on_event, wolany z watkow roboczych):
   {"type": "status", "data": {...}}
@@ -16,10 +21,10 @@ Zdarzenia (callback on_event, wolany z watkow roboczych):
 
 from __future__ import annotations
 
-import queue
 import time
-from threading import Event, Lock, Thread
-from typing import Callable, Dict, Optional
+from collections import deque
+from threading import Event, Lock, Thread, get_ident
+from typing import Callable, Deque, Dict, Optional
 
 from . import kinematics_mm as kin
 from .interpolation import PathError, linear_path
@@ -31,6 +36,7 @@ STATUS_POLL_INTERVAL = 0.1
 DEFAULT_CMD_TIMEOUT = 5.0
 # Najgorszy przypadek (Z 271 mm przy 2 mm/s + J2 + J1) to ok. 4 min.
 HOME_TIMEOUT = 300.0
+STOP_TIMEOUT = 5.0
 MOTION_TIMEOUT = 300.0
 # Arduino Mega: DTR reset + bootloader zajmuje ~1-2 s zanim pojawi sie READY.
 READY_TIMEOUT = 5.0
@@ -46,6 +52,27 @@ class RobotError(RuntimeError):
         super().__init__(f"{code}: {message}")
         self.code = code
         self.message = message
+
+
+class SequenceAborted(Exception):
+    """Program / ruch liniowy przerwany przez STOP albo ESTOP."""
+
+
+class _Pending:
+    """Komenda czekajaca na swoja linie OK/ERR."""
+
+    def __init__(self) -> None:
+        self.event = Event()
+        self.line = ""
+        self.abandoned = False  # minal timeout, nikt juz nie czeka
+
+    def resolve(self, line: str) -> None:
+        self.line = line
+        self.event.set()
+
+
+# Komendy konsoli dozwolone w trakcie programu / ruchu liniowego.
+SAFE_RAW_COMMANDS = ("STATUS", "PING", "VERSION", "SPEED", "GRIP", "IK")
 
 
 def _port_open_error(port: str, exc: BaseException) -> RobotError:
@@ -82,7 +109,8 @@ class RobotManager:
         self._transport = None
         self._port: Optional[str] = None
         self._cmd_lock = Lock()          # jedna komenda na raz
-        self._reply_queue: "queue.Queue[str]" = queue.Queue()
+        self._write_lock = Lock()        # zapis na port + kolejka _pending
+        self._pending: Deque[_Pending] = deque()
         self._done_event = Event()
         self._ready_event = Event()
         self._moving = False
@@ -95,9 +123,14 @@ class RobotManager:
         self._status_lock = Lock()
         self._fw_version: Optional[str] = None
 
-        self._runner_thread: Optional[Thread] = None
-        self._run_stop = Event()
+        # Program albo ruch liniowy ("program" / "linear"), najwyzej jeden naraz.
+        self._seq_lock = Lock()
+        self._sequence: Optional[str] = None
+        self._sequence_ident: Optional[int] = None
+        self._sequence_thread: Optional[Thread] = None
+        self._abort = Event()
         self._run_pause = Event()
+        self._motion_error: Optional[str] = None  # LIMIT_HIT / ESTOP / rozlaczenie
 
     # ------------------------------------------------------------ zdarzenia
     def set_event_handler(self, handler: Callable[[dict], None]) -> None:
@@ -112,7 +145,7 @@ class RobotManager:
     # ---------------------------------------------------------- polaczenie
     @property
     def connected(self) -> bool:
-        return self._transport is not None
+        return self._transport is not None and self._alive.is_set()
 
     @property
     def port(self) -> Optional[str]:
@@ -121,6 +154,8 @@ class RobotManager:
     def connect(self, port: str) -> None:
         if self.connected:
             raise RobotError("ALREADY_CONNECTED", f"polaczono z {self._port}")
+        if self._transport is not None:
+            self.disconnect()  # sprzatanie po zerwanym polaczeniu
         if not port or not str(port).strip():
             raise RobotError("PORT_ERROR", "nie wybrano portu — odśwież listę (⟳)")
 
@@ -134,7 +169,9 @@ class RobotManager:
         self._transport = transport
         self._port = port
         self._alive.set()
-        self._reply_queue = queue.Queue()
+        with self._write_lock:
+            self._pending.clear()
+        self._motion_error = None
         self._done_event.clear()
         self._ready_event.clear()
         self._moving = False
@@ -207,8 +244,14 @@ class RobotManager:
         self._emit({"type": "connection", "connected": True, "port": port})
 
     def disconnect(self) -> None:
-        self.stop_program()
+        if self.connected and self.sequence_running:
+            # Inaczej robot dokonczylby ostatni wyslany ruch bez nadzoru.
+            try:
+                self.stop_program()
+            except (RobotError, TimeoutError, OSError):
+                pass
         self._alive.clear()
+        self._fail_pending()
         self._ready_event.clear()
         transport = self._transport
         self._transport = None
@@ -240,6 +283,8 @@ class RobotManager:
             except Exception:
                 if self._alive.is_set():
                     self._alive.clear()
+                    self._abort.set()
+                    self._fail_pending()
                     self._emit({"type": "connection", "connected": False,
                                 "port": None, "detail": "utracono polaczenie"})
                 return
@@ -253,13 +298,30 @@ class RobotManager:
                 with self._status_lock:
                     self._status = {"fw": line}
                 self._ready_event.set()
-            elif line.startswith(("OK", "ERR")):
-                self._reply_queue.put(line)
-            # inne linie (np. ERR LIMIT_HIT async) - tylko do logu:
-            if line.startswith("ERR LIMIT_HIT"):
-                self._moving = False
-                self._done_event.set()
+            elif line.startswith("ERR LIMIT_HIT"):
+                # Asynchroniczne - to nie jest odpowiedz na zadna komende.
+                self._end_motion(line[4:])
                 self._emit({"type": "alarm", "detail": line})
+            elif line.startswith(("OK", "ERR")):
+                with self._write_lock:
+                    pending = self._pending.popleft() if self._pending else None
+                if pending is not None:
+                    pending.resolve(line)
+
+    def _end_motion(self, error: str) -> None:
+        """Ruch przerwany bez DONE: budzi wait_done()."""
+        self._motion_error = error
+        self._moving = False
+        self._done_event.set()
+
+    def _fail_pending(self) -> None:
+        """Polaczenie zerwane: nikt nie moze czekac na odpowiedz do timeoutu."""
+        with self._write_lock:
+            waiting = list(self._pending)
+            self._pending.clear()
+        for pending in waiting:
+            pending.resolve("ERR NOT_CONNECTED polaczenie zakonczone")
+        self._end_motion("NOT_CONNECTED polaczenie zakonczone")
 
     def _poller_loop(self) -> None:
         while self._alive.is_set():
@@ -281,45 +343,135 @@ class RobotManager:
             self._emit({"type": "status", "data": status})
 
     # -------------------------------------------------------------- komendy
-    def _send_and_wait(self, cmd: str, timeout: float) -> str:
-        """Wysyla komende, zwraca tresc odpowiedzi OK. Wolac pod _cmd_lock."""
-        if self._transport is None:
-            raise RobotError("NOT_CONNECTED", "brak polaczenia z robotem")
-        # Oproznij ewentualne stare odpowiedzi.
-        while not self._reply_queue.empty():
+    def _write(self, cmd: str, urgent: bool = False) -> _Pending:
+        pending = _Pending()
+        with self._write_lock:
+            transport = self._transport
+            if transport is None or not self._alive.is_set():
+                raise RobotError("NOT_CONNECTED", "brak polaczenia z robotem")
+            if not urgent:
+                if self._in_sequence() and self._abort.is_set():
+                    raise SequenceAborted()
+                # Komendy po timeoucie: odpowiedz juz raczej nie przyjdzie,
+                # a zostawiona przesunelaby wszystkie nastepne.
+                while self._pending and self._pending[0].abandoned:
+                    self._pending.popleft()
+            self._pending.append(pending)
             try:
-                self._reply_queue.get_nowait()
-            except queue.Empty:
-                break
+                transport.write_line(cmd)
+            except Exception:
+                self._pending.remove(pending)
+                raise
         self._emit({"type": "log", "direction": "tx", "line": cmd})
-        self._transport.write_line(cmd)
-        try:
-            line = self._reply_queue.get(timeout=timeout)
-        except queue.Empty:
+        return pending
+
+    @staticmethod
+    def _wait_reply(pending: _Pending, cmd: str, timeout: float) -> str:
+        if not pending.event.wait(timeout):
+            pending.abandoned = True
             raise TimeoutError(f"brak odpowiedzi na komende: {cmd!r}")
+        line = pending.line
         if line.startswith("OK"):
             return line[2:].strip()
         parts = line.split(" ", 2)
         raise RobotError(parts[1] if len(parts) > 1 else "UNKNOWN",
                          parts[2] if len(parts) > 2 else "")
 
+    def _send_and_wait(self, cmd: str, timeout: float) -> str:
+        """Wysyla komende, zwraca tresc odpowiedzi OK. Wolac pod _cmd_lock."""
+        return self._wait_reply(self._write(cmd), cmd, timeout)
+
     def command(self, cmd: str, timeout: float = DEFAULT_CMD_TIMEOUT) -> str:
         with self._cmd_lock:
             return self._send_and_wait(cmd, timeout)
+
+    def urgent_command(self, cmd: str, timeout: float = STOP_TIMEOUT) -> str:
+        """Komenda poza kolejka (STOP/ESTOP) - nie czeka na trwajaca, np. HOME."""
+        return self._wait_reply(self._write(cmd, urgent=True), cmd, timeout)
+
+    def raw_command(self, cmd: str) -> str:
+        """Komenda z konsoli GUI."""
+        words = cmd.upper().split()
+        head = words[0] if words else ""
+        if head == "STOP":
+            self.stop()
+            return ""
+        if head == "ESTOP":
+            self.estop()
+            return ""
+        if head not in SAFE_RAW_COMMANDS:
+            self._require_free()
+        return self.command(cmd, timeout=HOME_TIMEOUT if head == "HOME"
+                            else DEFAULT_CMD_TIMEOUT)
 
     def motion_command(self, cmd: str, timeout: float = DEFAULT_CMD_TIMEOUT) -> str:
         """Komenda rozpoczynajaca ruch: po OK ustawia flage moving."""
         with self._cmd_lock:
             self._done_event.clear()
-            reply = self._send_and_wait(cmd, timeout)
+            self._motion_error = None
             self._moving = True
-            return reply
+            try:
+                return self._send_and_wait(cmd, timeout)
+            except BaseException:
+                self._moving = False
+                raise
 
     def wait_done(self, timeout: float = MOTION_TIMEOUT) -> None:
-        if not self._moving:
-            return
-        if not self._done_event.wait(timeout):
+        if self._moving and not self._done_event.wait(timeout):
             raise TimeoutError("ruch nie zakonczyl sie w zadanym czasie")
+        if self._in_sequence() and self._abort.is_set():
+            raise SequenceAborted()
+        if self._motion_error:
+            code, _, message = self._motion_error.partition(" ")
+            raise RobotError(code, message)
+
+    # ----------------------------------------------------------- sekwencje
+    @property
+    def sequence_running(self) -> bool:
+        return self._sequence is not None
+
+    def _in_sequence(self) -> bool:
+        return self._sequence_ident == get_ident()
+
+    def _require_free(self) -> None:
+        """Reczny ruch nie moze wejsc miedzy kroki programu / ruchu liniowego."""
+        if self.sequence_running and not self._in_sequence():
+            raise RobotError("PROGRAM_RUNNING",
+                             "trwa program albo ruch liniowy - najpierw STOP")
+
+    def _claim_sequence(self, kind: str) -> None:
+        with self._seq_lock:
+            if self._sequence is not None:
+                raise RobotError("PROGRAM_RUNNING", "program albo ruch liniowy juz dziala")
+            self._abort.clear()
+            self._run_pause.clear()
+            self._sequence = kind
+
+    def _start_sequence(self, kind: str, body: Callable[[], None]) -> None:
+        self._claim_sequence(kind)
+
+        def run() -> None:
+            self._sequence_ident = get_ident()
+            try:
+                body()
+            finally:
+                self._sequence_ident = None
+                self._sequence = None
+
+        self._sequence_thread = Thread(target=run, daemon=True)
+        self._sequence_thread.start()
+
+    def _join_sequence(self, timeout: float = 5.0) -> None:
+        thread = self._sequence_thread
+        if self.sequence_running and thread is not None and not self._in_sequence():
+            thread.join(timeout=timeout)
+
+    def _pause_point(self) -> None:
+        """Miejsce, w ktorym sekwencja czeka na wznowienie albo sie przerywa."""
+        while self._run_pause.is_set() and not self._abort.is_set():
+            time.sleep(0.05)
+        if self._abort.is_set():
+            raise SequenceAborted()
 
     # --------------------------------------------------------------- status
     @staticmethod
@@ -353,16 +505,19 @@ class RobotManager:
 
     # ------------------------------------------------------------ operacje
     def home(self, axis: Optional[str] = None) -> None:
+        self._require_free()
         cmd = "HOME" if not axis else f"HOME {axis}"
         self.command(cmd, timeout=HOME_TIMEOUT)
 
     def jog(self, axis: str, value: float, wait: bool = False) -> None:
+        self._require_free()
         self.motion_command(f"JOG {axis} {value:.3f}")
         if wait:
             self.wait_done()
 
     def jog_relative(self, axis: str, delta: float, wait: bool = False) -> None:
         """Jog wzgledny - dziala takze przed homingiem (homing reczny)."""
+        self._require_free()
         self.motion_command(f"JOGR {axis} {delta:.3f}")
         if wait:
             self.wait_done()
@@ -370,12 +525,18 @@ class RobotManager:
     def set_home(self, axis: Optional[str] = None,
                  value: Optional[float] = None) -> None:
         """Homing reczny: biezaca pozycja = pozycja krancowa (lub podana)."""
+        self._require_free()
         cmd = "SETHOME"
         if axis:
             cmd += f" {axis}"
             if value is not None:
                 cmd += f" {value:.3f}"
         self.command(cmd)
+
+    def enable(self) -> None:
+        """Zalacza sterowniki po ESTOP / LIMIT_HIT (pozycja dalej niepewna)."""
+        self._require_free()
+        self.command("ENABLE")
 
     def set_speed(self, percent: int) -> None:
         self.command(f"SPEED {percent}")
@@ -392,6 +553,7 @@ class RobotManager:
         if tool is not None:
             cmd += f" T{tool:.3f}"
         cmd += f" E{1 if elbow_up else 0}"
+        self._require_free()
         reply = self.motion_command(cmd)
         joints = {k.lower(): float(v) for k, _, v in
                   (t.partition("=") for t in reply.split())}
@@ -400,65 +562,84 @@ class RobotManager:
         return joints
 
     def move_linear(self, x: float, y: float, z: Optional[float] = None,
-                    tool: Optional[float] = None, elbow_up: bool = True,
-                    stop_event: Optional[Event] = None,
-                    pause_event: Optional[Event] = None) -> None:
-        """Ruch liniowy TCP: walidacja calej trasy, potem segmenty MOVE."""
+                    tool: Optional[float] = None, elbow_up: bool = True) -> None:
+        """Ruch liniowy TCP, blokujacy. Przerwany przez STOP konczy sie bez bledu."""
+        if self._in_sequence():
+            self._run_linear(x, y, z, tool, elbow_up)
+            return
+        self._claim_sequence("linear")
+        self._sequence_ident = get_ident()
+        self._sequence_thread = None
+        try:
+            self._run_linear(x, y, z, tool, elbow_up)
+        except SequenceAborted:
+            pass
+        finally:
+            self._sequence_ident = None
+            self._sequence = None
+
+    def start_linear(self, x: float, y: float, z: Optional[float] = None,
+                     tool: Optional[float] = None, elbow_up: bool = True) -> None:
+        """Ruch liniowy w tle; wynik przychodzi zdarzeniem "linear"."""
+        def body() -> None:
+            try:
+                self._run_linear(x, y, z, tool, elbow_up)
+                self._emit({"type": "linear", "state": "finished"})
+            except SequenceAborted:
+                self._emit({"type": "linear", "state": "stopped"})
+            except Exception as exc:
+                self._emit({"type": "linear", "state": "error", "detail": str(exc)})
+
+        self._start_sequence("linear", body)
+
+    def _run_linear(self, x: float, y: float, z: Optional[float],
+                    tool: Optional[float], elbow_up: bool) -> None:
+        """Walidacja calej trasy, potem segmenty MOVE."""
         current = self._parse_status(self.command("STATUS"))
         if "x" not in current:
             raise RobotError("NO_STATUS", "brak aktualnej pozycji robota")
-        x0, y0, z0 = current["x"], current["y"], current["z"]
         try:
-            segments = linear_path(x0, y0, x, y, z0=z0, z1=z,
-                                   elbow_up=elbow_up,
+            segments = linear_path(current["x"], current["y"], x, y,
+                                   z0=current["z"], z1=z, elbow_up=elbow_up,
                                    start_joints=(current["j1"], current["j2"]))
         except PathError as exc:
             raise RobotError(exc.code, str(exc))
         for i, seg in enumerate(segments):
-            if stop_event is not None and stop_event.is_set():
-                return
-            if pause_event is not None:
-                while pause_event.is_set():
-                    if stop_event is not None and stop_event.is_set():
-                        return
-                    time.sleep(0.05)
-            cmd = f"MOVE X{seg.x:.3f} Y{seg.y:.3f}"
-            if seg.z is not None:
-                cmd += f" Z{seg.z:.3f}"
-            if tool is not None and i == len(segments) - 1:
-                cmd += f" T{tool:.3f}"
-            cmd += f" E{1 if elbow_up else 0}"
-            self.motion_command(cmd)
-            self.wait_done()
+            self._pause_point()
+            self.move_joint(seg.x, seg.y, z=seg.z,
+                            tool=tool if i == len(segments) - 1 else None,
+                            elbow_up=elbow_up, wait=True)
 
-    def stop_motion(self) -> None:
-        self.command("STOP")
+    def stop(self) -> None:
+        """STOP: hamowanie z rampa i przerwanie programu / ruchu liniowego."""
+        self._abort.set()
+        self.urgent_command("STOP")
+        self._join_sequence()
 
     def estop(self) -> None:
-        self.stop_program()
-        self.command("ESTOP")
+        """ESTOP: natychmiast, bez czekania na trwajaca komende ani program."""
+        self._abort.set()
+        pending = self._write("ESTOP", urgent=True)
+        self._end_motion("ESTOP zatrzymanie awaryjne")  # po ESTOP nie ma DONE
+        self._wait_reply(pending, "ESTOP", STOP_TIMEOUT)
+        self._join_sequence()
 
     # ------------------------------------------------------------- programy
     @property
     def program_running(self) -> bool:
-        return self._runner_thread is not None and self._runner_thread.is_alive()
+        return self._sequence == "program"
 
     def run_program(self, program: Program) -> None:
         if not self.connected:
             raise RobotError("NOT_CONNECTED", "brak polaczenia z robotem")
-        if self.program_running:
-            raise RobotError("PROGRAM_RUNNING", "program juz dziala")
+        self._require_free()
         # Swiezy STATUS (cache moglby byc sprzed homingu).
         status = self._parse_status(self.command("STATUS"))
         with self._status_lock:
             self._status = status
         if not status.get("homed"):
             raise RobotError("NOT_HOMED", "wykonaj HOME przed startem programu")
-        self._run_stop.clear()
-        self._run_pause.clear()
-        self._runner_thread = Thread(
-            target=self._runner_loop, args=(program,), daemon=True)
-        self._runner_thread.start()
+        self._start_sequence("program", lambda: self._run_steps(program))
 
     def pause_program(self) -> None:
         if self.program_running:
@@ -468,38 +649,31 @@ class RobotManager:
         self._run_pause.clear()
 
     def stop_program(self) -> None:
-        if self.program_running:
-            self._run_stop.set()
-            self._run_pause.clear()
-            self._runner_thread.join(timeout=5.0)
+        """Zatrzymuje program razem z trwajacym ruchem."""
+        if self.sequence_running:
+            self.stop()
 
-    def _runner_loop(self, program: Program) -> None:
-        name = program.name
+    def _run_steps(self, program: Program) -> None:
+        step_index, cycle = None, 0
+
+        def emit(state: str, detail: Optional[str] = None) -> None:
+            self._emit({"type": "program", "state": state, "program": program.name,
+                        "step": step_index, "cycle": cycle, "detail": detail})
+
         try:
             for cycle in range(1, program.repeat + 1):
-                for index, step in enumerate(program.steps):
-                    if self._run_stop.is_set():
-                        self._emit({"type": "program", "state": "stopped",
-                                    "program": name, "step": index,
-                                    "cycle": cycle, "detail": None})
-                        return
-                    while self._run_pause.is_set():
-                        self._emit({"type": "program", "state": "paused",
-                                    "program": name, "step": index,
-                                    "cycle": cycle, "detail": None})
-                        if self._run_stop.is_set():
-                            return
-                        time.sleep(0.1)
-                    self._emit({"type": "program", "state": "running",
-                                "program": name, "step": index,
-                                "cycle": cycle, "detail": None})
+                for step_index, step in enumerate(program.steps):
+                    if self._run_pause.is_set():
+                        emit("paused")
+                    self._pause_point()
+                    emit("running")
                     self._execute_step(step)
-            self._emit({"type": "program", "state": "finished",
-                        "program": name, "step": None,
-                        "cycle": program.repeat, "detail": None})
-        except (RobotError, TimeoutError) as exc:
-            self._emit({"type": "program", "state": "error", "program": name,
-                        "step": None, "cycle": 0, "detail": str(exc)})
+            step_index = None
+            emit("finished")
+        except SequenceAborted:
+            emit("stopped")
+        except Exception as exc:  # takze utrata portu - GUI musi sie dowiedziec
+            emit("error", str(exc))
 
     def _resolve_point(self, name: Optional[str]) -> Point:
         if not name:
@@ -516,9 +690,7 @@ class RobotManager:
                             elbow_up=p.elbow_up, wait=True)
         elif step.type == "move_linear":
             p = self._resolve_point(step.point)
-            self.move_linear(p.x, p.y, z=p.z, tool=p.tool, elbow_up=p.elbow_up,
-                             stop_event=self._run_stop,
-                             pause_event=self._run_pause)
+            self.move_linear(p.x, p.y, z=p.z, tool=p.tool, elbow_up=p.elbow_up)
         elif step.type == "move_z":
             if step.value is None:
                 raise RobotError("BAD_PROGRAM", "krok move_z bez wartosci")
@@ -529,13 +701,10 @@ class RobotManager:
             self.jog("TOOL", step.value, wait=True)
         elif step.type == "grip":
             self.set_grip(bool(step.value))
-            time.sleep(0.4)  # czas na domkniecie serwa SG90
+            self._abort.wait(0.4)  # czas na domkniecie serwa SG90
         elif step.type == "wait":
-            duration = float(step.value or 0.0)
-            end = time.monotonic() + duration
-            while time.monotonic() < end:
-                if self._run_stop.is_set():
-                    return
-                time.sleep(0.05)
+            self._abort.wait(max(0.0, float(step.value or 0.0)))
         else:
             raise RobotError("BAD_PROGRAM", f"nieznany typ kroku: {step.type}")
+        if self._abort.is_set():
+            raise SequenceAborted()

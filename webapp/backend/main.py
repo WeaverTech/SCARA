@@ -64,9 +64,12 @@ def _robot_call(fn, *args, **kwargs):
     except RobotError as exc:
         raise HTTPException(status_code=409,
                             detail={"code": exc.code, "message": exc.message})
-    except TimeoutError as exc:
+    except TimeoutError as exc:  # przed OSError - to jego podklasa
         raise HTTPException(status_code=504,
                             detail={"code": "TIMEOUT", "message": str(exc)})
+    except OSError as exc:  # pyserial: SerialException przy zerwanym USB
+        raise HTTPException(status_code=409,
+                            detail={"code": "PORT_ERROR", "message": str(exc)})
 
 
 # ------------------------------------------------------------- polaczenie
@@ -138,27 +141,13 @@ def api_move(req: MoveRequest):
         raise HTTPException(status_code=409,
                             detail={"code": err, "message": "punkt nieosiagalny"})
     if req.linear:
-        if manager.program_running:
-            raise HTTPException(status_code=409,
-                                detail={"code": "PROGRAM_RUNNING",
-                                        "message": "zatrzymaj program"})
-        # Ruch liniowy jest blokujacy (sekwencja segmentow) - w tle.
-        import threading
-        threading.Thread(
-            target=lambda: _safe_linear(req), daemon=True).start()
+        # Sekwencja segmentow dziala w tle; STOP i ESTOP ja przerywaja.
+        _robot_call(manager.start_linear, req.x, req.y, z=req.z, tool=req.tool,
+                    elbow_up=req.elbow_up)
         return {"ok": True, "linear": True}
     joints = _robot_call(manager.move_joint, req.x, req.y, z=req.z,
                          tool=req.tool, elbow_up=req.elbow_up)
     return {"ok": True, "joints": joints}
-
-
-def _safe_linear(req: MoveRequest) -> None:
-    try:
-        manager.move_linear(req.x, req.y, z=req.z, tool=req.tool,
-                            elbow_up=req.elbow_up)
-        _broadcast({"type": "linear", "state": "finished"})
-    except (RobotError, TimeoutError) as exc:
-        _broadcast({"type": "linear", "state": "error", "detail": str(exc)})
 
 
 @app.post("/api/speed")
@@ -175,8 +164,7 @@ def api_grip(req: GripRequest):
 
 @app.post("/api/stop")
 def api_stop():
-    manager.stop_program()
-    _robot_call(manager.stop_motion)
+    _robot_call(manager.stop)
     return {"ok": True}
 
 
@@ -186,9 +174,15 @@ def api_estop():
     return {"ok": True}
 
 
+@app.post("/api/enable")
+def api_enable():
+    _robot_call(manager.enable)
+    return {"ok": True}
+
+
 @app.post("/api/command")
 def api_command(req: RawCommandRequest):
-    reply = _robot_call(manager.command, req.command.strip())
+    reply = _robot_call(manager.raw_command, req.command.strip())
     return {"ok": True, "reply": reply}
 
 
@@ -240,6 +234,11 @@ def api_teach_point(name: str):
         raise HTTPException(status_code=409,
                             detail={"code": "NO_STATUS",
                                     "message": "brak pozycji robota"})
+    if not status.get("homed"):
+        # Przed homingiem pozycja jest przypadkowa - punkt bylby bezuzyteczny.
+        raise HTTPException(status_code=409,
+                            detail={"code": "NOT_HOMED",
+                                    "message": "wykonaj HOME przed zapisem punktu"})
     point = Point(name=name, x=status["x"], y=status["y"], z=status["z"],
                   tool=status["tool"], j1=status["j1"], j2=status["j2"],
                   elbow_up=status["j2"] >= 0)
@@ -317,7 +316,7 @@ def api_resume_program():
 
 @app.post("/api/programs/stop")
 def api_stop_program():
-    manager.stop_program()
+    _robot_call(manager.stop_program)
     return {"ok": True}
 
 
