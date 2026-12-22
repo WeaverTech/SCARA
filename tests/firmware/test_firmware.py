@@ -23,7 +23,10 @@ from backend import transport  # noqa: E402
 from backend.geometry import GEOMETRY  # noqa: E402
 
 YAML = yaml.safe_load((REPO / "config" / "geometria_robota.yaml").read_text(encoding="utf-8"))
-TABLE = YAML["kolizje"][0]["tabela_J1_deg_do_pierwszego_kontaktu_J2_konwencja_modelu"]
+CONTACT = {j1: min(c for c in row if c is not None)  # rama albo wozek
+           for j1, row in YAML["kolizje"][1]["pierwszy_kontakt_J2_deg"].items()
+           if any(c is not None for c in row)}
+LIMIT = YAML["kolizje"][1]["limit_J2_deg"]
 
 
 def build(out: Path, *defines: str) -> Path:
@@ -33,8 +36,6 @@ def build(out: Path, *defines: str) -> Path:
         "Y_J1_SWITCH": sw["J1"]["kontakt_deg"],
         "Y_J2_SWITCH": -sw["J2"]["kontakt_deg_konwencja_modelu"],
         "Y_Z_SWITCH": sw["Z"]["kontakt_mm"],
-        "Y_CONTACT_90": abs(TABLE["+90"]),
-        "Y_CONTACT_108": abs(TABLE["+108"]),
         "Y_STEPS_J1": steps(drive["J1"]["przelozenie"]["wartosc"]),
         "Y_STEPS_J2": steps(drive["J2"]["kolo_osi_z"] / drive["J2"]["kolo_silnika_z"]),
         "Y_STEPS_TOOL": steps(drive["J3"]["kolo_osi_z"] / drive["J3"]["kolo_silnika_z"]),
@@ -42,6 +43,7 @@ def build(out: Path, *defines: str) -> Path:
     }
     cmd = ["g++", "-std=c++17", "-O1", "-Wall", "-I", str(HERE / "stubs"),
            *[f"-D{k}=({float(v)!r})" for k, v in machine.items()],
+           "-DY_CONTACT_ROWS=" + ",".join(f"{{{a},{b}}}" for a, b in sorted(CONTACT.items())),
            *[f"-D{d}" for d in defines], str(HERE / "host_main.cpp"), "-o", str(out)]
     subprocess.run(cmd, check=True)
     return out
@@ -89,9 +91,8 @@ def test_config_h_matches_yaml(constants):
                  "Z_COL_EXCLUSION_R STEPS_PER_DEG_J1 STEPS_PER_DEG_J2 "
                  "STEPS_PER_DEG_TOOL STEPS_PER_MM_Z J1_MIN_DEG J1_MAX_DEG J2_MIN_DEG "
                  "J2_MAX_DEG Z_MIN_MM Z_MAX_MM TOOL_MIN_DEG TOOL_MAX_DEG "
-                 "J1_HOME_POS_DEG J2_HOME_POS_DEG Z_HOME_POS_MM COLLISION_J1_DEG "
-                 "COLLISION_J2_MAX_DEG COLLISION_J1_NEAR_DEG COLLISION_J2_NEAR_MAX_DEG "
-                 "COLLISION_EPS_DEG").split():
+                 "J1_HOME_POS_DEG J2_HOME_POS_DEG Z_HOME_POS_MM "
+                 "COLLISION_EPS_DEG HOMING_MAX_ABS_J1_DEG").split():
         assert constants[name] == pytest.approx(getattr(kin, name), abs=1e-3), name
     for name in ("J1_MAX_SPEED J2_MAX_SPEED Z_MAX_SPEED TOOL_MAX_SPEED "
                  "J2_AFTER_HOMING_DEG J2_SETHOME_ALL_DEG").split():
@@ -102,6 +103,19 @@ def test_config_h_matches_yaml(constants):
         transport.HOMING_BACKOFF_J1_DEG, abs=0.01)
     assert constants["HOMING_BACKOFF_Z / STEPS_PER_MM_Z"] == pytest.approx(
         transport.HOMING_BACKOFF_Z_MM, abs=0.01)
+
+
+def test_collision_table_matches_yaml(constants):
+    """Kazdy wiersz COLLISION_TABLE w config.h == YAML, bez brakow i nadmiaru."""
+    rows = {float(k[len("COLLISION_TABLE["):-1]): v for k, v in constants.items()
+            if k.startswith("COLLISION_TABLE[")}
+    assert rows == {float(k): float(v) for k, v in LIMIT.items()}
+    assert dict(kin.COLLISION_TABLE) == rows
+    assert constants["HOMING_MAX_ABS_J1_DEG"] == \
+        YAML["bazowanie"]["warunek_startu"]["max_abs_J1_deg"]
+    margin = YAML["kolizje"][1]["zapas_deg"]
+    for j1, limit in LIMIT.items():
+        assert limit <= CONTACT[j1] - margin
 
 
 def test_belt_ratio_steps(constants):
@@ -135,7 +149,7 @@ def test_physical_steps_j2_and_tool(firmware):
 
 
 # ---------------------------------------------------------- bazowanie
-@pytest.mark.parametrize("start", [(0, 0, 0), (55, 100, 150), (-55, -100, -50), (100, -60, 20)])
+@pytest.mark.parametrize("start", [(0, 0, 0), (45, 110, 150), (-45, -100, -50), (45, -60, 20)])
 def test_homing_order(firmware, start):
     out = run(firmware, ["HOME", "STATUS"], start)
     assert "#COLLISION" not in out
@@ -155,7 +169,7 @@ def test_homing_order(firmware, start):
 
 
 def test_home_twice_clears_shoulder_first(firmware):
-    """Po homingu J1 stoi przy -102: ponowny HOME nie moze uderzyc w wozek."""
+    """Po homingu J1 stoi przy -102: ponowny HOME nie moze uderzyc w rame."""
     out = run(firmware, ["HOME", "HOME", "HOME J2"])
     assert replies(out) == ["OK"] * 3
     assert "#COLLISION" not in out
@@ -167,6 +181,24 @@ def test_home_refused_when_shoulder_turned_after_estop(firmware):
     assert r[2].startswith("ERR HOMING_FAIL") and r[3].startswith("ERR HOMING_FAIL")
     assert r[6] == "OK"
     assert "#COLLISION" not in out
+
+
+@pytest.mark.parametrize("j1, moves_away", [(-45, False), (-45.5, True), (-60, True), (50, True)])
+def test_j2_homing_starts_only_below_45(firmware, j1, moves_away):
+    """Powyzej 45 st. firmware najpierw odjezdza barkiem na 0, a nie od 60 st."""
+    out = run(firmware, ["HOME", f"JOG J1 {j1}", "HOME J2", "ESTOP", "HOME J2"])
+    r = replies(out)
+    assert r[2] == "OK"
+    assert positions(out)[2][0] == pytest.approx(0 if moves_away else j1, abs=0.05)
+    assert "#COLLISION" not in out
+
+
+def test_j2_homing_refused_above_45_when_uncertain(firmware):
+    out = run(firmware, ["HOME", "JOG J1 -46", "ESTOP", "HOME J2", "ENABLE", "JOGR J1 1.5",
+                         "HOME J2"])
+    r = replies(out)
+    assert r[3].startswith("ERR HOMING_FAIL J1 zbyt skrecone")
+    assert r[6] == "OK"
 
 
 def test_home_j1_requires_j2(firmware):
@@ -218,28 +250,36 @@ def test_jogr_leaves_switch_after_sethome(firmware):
 
 # ------------------------------------------------------ strefa kolizji
 @pytest.mark.parametrize("sign", [1, -1])
-def test_collision_zone_threshold(firmware, sign):
-    """|J1| > 85: J2 w strone wozka najwyzej 90, w druga strone bez zmian."""
+@pytest.mark.parametrize("j1, limit", [(100, 80), (85, 97), (87.5, 95), (102.5, 77), (60, 113)])
+def test_collision_limit_from_table(firmware, sign, j1, limit):
+    """J2 po stronie ramy do limitu z tabeli (liniowo miedzy wierszami)."""
     s = sign
-    out = run(firmware, ["HOME", "JOG J1 0", f"JOG J1 {100 * s}", f"JOG J2 {90 * s}",
-                         f"JOG J2 {91 * s}", f"JOGR J2 {5 * s}", "JOG J2 0",
+    out = run(firmware, ["HOME", "JOG J1 0", f"JOG J1 {j1 * s}", f"JOG J2 {limit * s}",
+                         f"JOG J2 {(limit + 0.5) * s}", f"JOGR J2 {0.5 * s}", "JOG J2 0",
                          f"JOG J2 {-110 * s}"])
     r = replies(out)
     assert r[2:4] == ["OK", "OK"]
     for i in (4, 5):
         assert r[i].startswith("ERR EXCLUSION_ZONE")
         assert positions(out)[i] == positions(out)[3]  # nic sie nie ruszylo
-    assert r[6:] == ["OK", "OK"]
+    assert r[6:] == ["OK", "OK"]                       # druga strona bez zmian
     assert "#COLLISION" not in out
 
 
-def test_collision_zone_near_threshold(firmware):
-    out = run(firmware, ["HOME", "JOG J1 80", "JOG J2 105", "JOG J2 110", "JOG J1 86",
-                         "JOG J1 60", "JOG J2 117", "JOG J1 61"])
+def test_old_thresholds_would_hit_frame(firmware):
+    """Dawne progi (60/105 i 85/90) dopuszczaly te polozenia: czlon 2 w slupku."""
+    for j1, j2 in ((80, 105), (85, 105), (100, 90), (107, 90)):
+        out = run(firmware, ["HOME", "JOG J1 0", f"JOG J1 {j1}", f"JOG J2 {j2}"])
+        assert replies(out)[3].startswith("ERR EXCLUSION_ZONE"), (j1, j2)
+        assert "#COLLISION" not in out
+
+
+def test_below_50_only_joint_limit(firmware):
+    out = run(firmware, ["HOME", "JOG J1 49.9", "JOG J2 117", "JOG J2 117.5", "JOG J1 60"])
     r = replies(out)
-    assert [x[:18] for x in r[1:]] == ["OK", "OK", "ERR EXCLUSION_ZONE",
-                                       "ERR EXCLUSION_ZONE", "OK", "OK",
-                                       "ERR EXCLUSION_ZONE"]
+    assert r[1:3] == ["OK", "OK"]
+    assert r[3].startswith("ERR JOINT_LIMIT")
+    assert r[4].startswith("ERR EXCLUSION_ZONE")
 
 
 def test_move_through_zone_rejected(firmware):
@@ -272,11 +312,11 @@ def test_leaving_zone_allowed(firmware):
 def test_grid_never_collides(firmware):
     """Kazda zaakceptowana sekwencja MOVE/JOG omija kontakt z tabeli YAML."""
     cmds = ["HOME"]
-    for j1 in (0, 107, -105, 90, -90, 70, -70, 0):
-        for j2 in (0, 117, -114, 95, -95, 104, -104):
+    for j1 in (0, 107, -105, 97, -97, 90, -90, 80, -80, 65, -65, 0):
+        for j2 in (0, 117, -114, 108, -108, 100, -100, 90, -90, 78, -78, 71, -71):
             cmds += [f"JOG J1 {j1}", f"JOG J2 {j2}"]
-    for i, (j1, j2) in enumerate([(0, 100), (100, 80), (-100, -80), (80, 104),
-                                  (0, -110), (-80, -104), (60, 110), (-100, 90)]):
+    for i, (j1, j2) in enumerate([(0, 100), (100, 79), (-100, -79), (80, 100),
+                                  (0, -110), (-80, -100), (60, 110), (-100, 90)]):
         x, y = kin.forward(j1, j2)
         cmds.append(f"MOVE X{x:.2f} Y{y:.2f} E{1 if j2 >= 0 else 0}")
     out = run(firmware, cmds)
@@ -286,13 +326,53 @@ def test_grid_never_collides(firmware):
     assert sum(x.startswith("OK") for x in r) > len(r) / 3
 
 
+def test_whole_path_checked_against_brute_force():
+    """Naroznik prostokata daje ten sam wynik co przeszukanie calego prostokata.
+
+    Osie nie sa zsynchronizowane, wiec po drodze moze wystapic kazda kombinacja.
+    """
+    grid = [i / 12 for i in range(13)]
+    j1s = (-105, -88, -62, -40, 0, 40, 62, 88, 107)
+    j2s = (-114, -95, -75, 0, 75, 95, 117)
+    hits = 0
+    for a1 in j1s:
+        for a2 in j2s:
+            if kin.in_collision_zone(a1, a2):
+                continue
+            for b1 in j1s:
+                for b2 in j2s:
+                    brute = any(kin.in_collision_zone(a1 + (b1 - a1) * u, a2 + (b2 - a2) * v)
+                                for u in grid for v in grid)
+                    assert kin.path_hits_collision_zone((a1, a2), (b1, b2)) == brute
+                    hits += brute
+    assert hits > 100
+
+
+def test_path_decisions_agree_with_firmware(firmware):
+    """MOVE z tej samej pozycji: firmware i Python (webapp, sim, ros2) decyduja tak samo."""
+    cmds, want = ["HOME", "JOG J1 0"], []
+    for s1, s2 in ((0, 0), (80, 95), (-100, -75), (60, -110), (-30, 110)):
+        for t1, t2 in ((0, 100), (90, 90), (-95, -84), (75, 103), (-60, -112), (100, -100),
+                       (105, 70), (50, -90)):
+            x, y = kin.forward(t1, t2)
+            cmds += ["JOG J2 0", f"JOG J1 {s1}", f"JOG J2 {s2}",
+                     f"MOVE X{x:.3f} Y{y:.3f} E{1 if t2 > 0 else 0}"]
+            want.append(kin.path_hits_collision_zone((s1, s2), (t1, t2)))
+    out = run(firmware, cmds)
+    r = replies(out)
+    assert r[2:] and all(x == "OK" for i, x in enumerate(r[2:]) if i % 4 != 3)
+    assert [x.startswith("ERR EXCLUSION_ZONE") for x in r[5::4]] == want
+    assert any(want) and not all(want)
+    assert "#COLLISION" not in out
+
+
 # --------------------------------------------- symulator panelu == firmware
 def test_simulator_agrees_with_firmware(firmware):
     """Ten sam scenariusz: firmware i SimulatedTransport daja te same kody."""
-    cmds = ["HOME J1", "HOME", "JOG J2 -95", "JOG J1 0", "JOG J2 -95", "JOG J1 -86",
+    cmds = ["HOME J1", "HOME", "JOG J2 -95", "JOG J1 0", "JOG J2 -98", "JOG J1 -86",
             "JOG J2 0", "JOG J1 -100", "HOME J2", "ESTOP", "SETHOME", "JOGR J1 1",
             "ENABLE", "SETHOME", "JOG J1 100",
-            "JOG J2 91", "JOG J2 90", "JOGR J2 1", "JOG Z -104.5", "JOG J1 0",
+            "JOG J2 81", "JOG J2 80", "JOGR J2 1", "JOG Z -104.5", "JOG J1 0",
             "MOVE X150 Y50 E1", "MOVE X-100 Y0", "HOME J1", "ESTOP", "HOME", "HOME Z",
             "ENABLE", "SETHOME J1 ABC", "SETHOME J1 0", "JOG J1 NAN", "MOVE X150 YNAN",
             "MOVE X150 Y50 ZABC", "JOGR J1 5X", "IK X1A Y5", "MOVE X150 Y50 TINF",
@@ -366,7 +446,7 @@ def test_no_motion_with_disabled_drivers(firmware):
 @pytest.mark.parametrize("stop", ["STOP", "ESTOP"])
 def test_home_refused_after_interrupted_j1_homing(firmware, stop):
     """Bark zatrzymany w drodze do krancowki: kolejny HOME nie moze ruszyc J2."""
-    out = run(firmware, ["HOME", f"@J1=-95 {stop}", "HOME", "ENABLE", "JOGR J1 50", "HOME"])
+    out = run(firmware, ["HOME", f"@J1=-95 {stop}", "HOME", "ENABLE", "JOGR J1 55", "HOME"])
     assert "#COLLISION" not in out
     r = all_replies(out)
     assert r[2].startswith("ERR HOMING_FAIL J1 zbyt skrecone")

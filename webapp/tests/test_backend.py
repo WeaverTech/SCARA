@@ -73,11 +73,15 @@ def test_linear_path_rejects_exclusion_zone():
 
 
 def test_collision_zone_rejected():
-    """|J1| > 85: J2 w strone wozka najwyzej 90 st."""
-    assert kin.validate_point(*kin.forward(100.0, 89.0), elbow_up=True) is None
-    assert kin.validate_point(*kin.forward(100.0, 95.0), elbow_up=True) == "EXCLUSION_ZONE"
+    """J2 po stronie ramy: limit z tabeli YAML kolizje[1], miedzy wierszami liniowo."""
+    assert dict(kin.COLLISION_TABLE)[100.0] == 80.0
+    for j1, limit in ((100.0, 80.0), (87.5, 95.0), (60.0, 113.0)):
+        for s, up in ((1, True), (-1, False)):
+            ok = kin.forward(s * j1, s * (limit - 0.1))
+            bad = kin.forward(s * j1, s * (limit + 0.1))
+            assert kin.validate_point(*ok, elbow_up=up) is None
+            assert kin.validate_point(*bad, elbow_up=up) == "EXCLUSION_ZONE"
     assert kin.validate_point(*kin.forward(-100.0, 95.0), elbow_up=True) is None
-    assert kin.validate_point(*kin.forward(-100.0, -95.0), elbow_up=False) == "EXCLUSION_ZONE"
     # Ruch zmieniajacy lokiec przy skreconym barku: cel dobry, trasa nie.
     assert kin.path_hits_collision_zone((-102.0, 0.0), (0.0, -100.0))
     assert not kin.path_hits_collision_zone((0.0, 0.0), (0.0, -100.0))

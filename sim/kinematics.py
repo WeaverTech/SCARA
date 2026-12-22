@@ -147,6 +147,16 @@ class ScaraKinematics:
         dx = x + self.z_offset
         return (dx * dx + y * y) < Z_COL_EXCLUSION_R ** 2
 
+    def in_collision_zone(self, q: JointState) -> bool:
+        """Czy czlon 2 uderza w slupek ramy (YAML: kolizje[1])."""
+        return GEOMETRY.in_collision_zone(math.degrees(q.theta1), math.degrees(q.theta2))
+
+    def path_hits_collision_zone(self, start: JointState, end: JointState) -> bool:
+        """To samo dla calego ruchu; osie nie sa zsynchronizowane."""
+        return GEOMETRY.path_hits_collision_zone(
+            (math.degrees(start.theta1), math.degrees(start.theta2)),
+            (math.degrees(end.theta1), math.degrees(end.theta2)))
+
     # ---------------------------------------------------- mapowanie krokow
     @staticmethod
     def joint_to_steps(q: JointState) -> dict:

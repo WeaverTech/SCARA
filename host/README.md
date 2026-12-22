@@ -35,7 +35,7 @@ Po resecie kontroler wysyla `READY SCARA-FW 2.2` (tresc z `FW_VERSION` w `config
 Kody bledow: `BAD_CMD`, `NOT_HOMED`, `OUT_OF_REACH`, `EXCLUSION_ZONE`,
 `JOINT_LIMIT`, `BUSY`, `LIMIT_HIT`, `HOMING_FAIL`, `AXIS_DISABLED`.
 
-`EXCLUSION_ZONE` oznacza tez strefe kolizji J1-J2 (czlon 2 / wozek Z): ruch, ktory
+`EXCLUSION_ZONE` oznacza tez strefe kolizji J1-J2 (czlon 2 / slupek ramy): ruch, ktory
 by w nia wszedl, jest odrzucany w calosci.
 
 W trakcie `HOME` firmware reaguje tylko na `STOP` i `ESTOP`: `HOME` konczy sie wtedy

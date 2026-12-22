@@ -172,7 +172,7 @@ class SimulatedTransport:
         start = (self.j1.position(now), self.j2.position(now))
         if not kin.path_hits_collision_zone(start, (j1, j2)):
             return False
-        self._err("EXCLUSION_ZONE", "kolizja J1-J2 z wozkiem Z na trasie - najpierw "
+        self._err("EXCLUSION_ZONE", "kolizja J1-J2 z rama na trasie - najpierw "
                                     "wyprostuj J2 albo zmniejsz |J1|")
         return True
 
@@ -271,10 +271,10 @@ class SimulatedTransport:
         # Te same warunki co commandHome() w main.ino.
         if axis in ("", "J2") and self.j1_referenced:
             j1 = self.j1.position(time.monotonic())
-            if (abs(j1) > kin.COLLISION_J1_NEAR_DEG + kin.COLLISION_EPS_DEG
+            if (abs(j1) > kin.HOMING_MAX_ABS_J1_DEG + kin.COLLISION_EPS_DEG
                     and not (self.homed_j1 and self.homed_j2)):
-                self._err("HOMING_FAIL", "J1 zbyt skrecone, J2 uderzyloby w wozek - "
-                                         "ENABLE i odjedz JOGR J1 do |J1| < 60")
+                self._err("HOMING_FAIL", "J1 zbyt skrecone, J2 uderzyloby w rame - "
+                                         "ENABLE i odjedz JOGR J1 do |J1| <= 45")
                 return
         if axis == "J1" and not self.homed_j2:
             self._err("NOT_HOMED", "najpierw HOME J2 (lokiec musi byc na 0)")
@@ -291,7 +291,7 @@ class SimulatedTransport:
             self.homed_z = True
         if axis in ("", "J2"):
             if (self.j1_referenced and abs(self.j1.position(time.monotonic()))
-                    > kin.COLLISION_J1_NEAR_DEG + kin.COLLISION_EPS_DEG):
+                    > kin.HOMING_MAX_ABS_J1_DEG + kin.COLLISION_EPS_DEG):
                 self.j1.jump_to(0.0)
             self.j2.jump_to(J2_AFTER_HOMING_DEG)
             self.homed_j2 = True

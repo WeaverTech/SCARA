@@ -114,3 +114,16 @@ def test_limit_hit_does_not_shift_replies():
     assert client.command("PING") == "PONG"
     assert client.status().state == "IDLE"
     assert seen == ["LIMIT_HIT"]
+
+
+def test_collision_with_frame_rejected():
+    """Sterownik dostaje EXCLUSION_ZONE dla polozen z tabeli YAML kolizje[1]."""
+    client = LineClient(SimulatedTransport())
+    client.command("SETHOME J1 100")
+    client.command("SETHOME J2 79")
+    client.command("SETHOME Z 0")
+    client.command("JOGR J2 0.5")
+    time.sleep(0.1)
+    with pytest.raises(FirmwareError) as err:
+        client.command("JOGR J2 1")
+    assert err.value.code == "EXCLUSION_ZONE"

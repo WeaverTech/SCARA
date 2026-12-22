@@ -127,7 +127,7 @@ pobrac >0.5 A i zresetuje plytke. Katy otwarcia/zamkniecia: `GRIPPER_OPEN_DEG`
 2. Podlacz USB (bez 24 V) - wgraj firmware, w monitorze portu (115200)
    sprawdz `PING` -> `OK PONG`.
 3. Podaj 24 V, komenda `ENABLE` - silniki powinny "zesztywniec".
-4. Ustaw ramie recznie na wprost (|J1| < 60 st., J2 ok. 0). **Nie wysylaj jeszcze
+4. Ustaw ramie recznie na wprost (|J1| <= 45 st., J2 ok. 0). **Nie wysylaj jeszcze
    `HOME`.** Predkosc `SPEED 10`, potem `JOGR J1 5` i `JOGR J2 5`: obie osie maja
    obrocic sie o 5 stopni PRZECIWNIE do ruchu wskazowek zegara (z gory),
    `JOGR Z 5` ma podniesc wozek o 5 mm. Zly kierunek J2: ustaw `J2_DIR_INVERTED`
