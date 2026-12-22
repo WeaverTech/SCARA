@@ -401,3 +401,21 @@ def test_bad_numbers_rejected(firmware, cmd):
     out = run(firmware, ["SETHOME", cmd])
     assert replies(out)[1].startswith("ERR BAD_CMD")
     assert positions(out)[1] == positions(out)[0]
+
+
+# --------------------------------------------------- filtr krancowek
+@pytest.mark.parametrize("axis", ["J1", "J2", "Z"])
+def test_short_pulse_on_limit_is_ignored(firmware, axis):
+    out = run(firmware, ["HOME", "JOG J1 0", "JOG Z 0", f"@Z=-50 !{axis}", "STATUS"])
+    assert f"#SENT !{axis}" in out
+    assert "LIMIT_HIT" not in out
+    assert positions(out)[2][2] == pytest.approx(0, abs=0.01)
+    assert "HOMED=1" in replies(out)[-1]
+
+
+def test_real_limit_still_stops_quickly(firmware):
+    """Jog przed homingiem wprost na krancowke Z."""
+    out = run(firmware, ["JOGR Z -50", "STATUS"], start=(0, 0, -90))
+    assert "ERR LIMIT_HIT osie: Z" in out
+    assert positions(out)[0][2] == pytest.approx(-105, abs=0.1)
+    assert "HOMED=0" in replies(out)[-1]

@@ -122,7 +122,7 @@ class ScaraDriver(Node):
 
     def _on_home(self, _request, response):
         # Homing w firmware jest blokujacy: na sprzecie moze trwac do kilku minut.
-        return self._run("HOME", response, timeout=300.0)
+        return self._run("HOME", response, timeout=600.0)
 
     def _on_set_home(self, _request, response):
         return self._run("SETHOME", response)

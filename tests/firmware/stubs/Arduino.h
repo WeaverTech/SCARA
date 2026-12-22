@@ -40,6 +40,7 @@ extern SerialStub Serial;
 
 using std::isfinite;
 inline void delay(unsigned long) {}
+unsigned long millis();
 int digitalRead(uint8_t pin);
 inline void pinMode(uint8_t, int) {}
 void attachInterrupt(uint8_t pin, void (*isr)(), int mode);
