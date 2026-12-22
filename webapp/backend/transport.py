@@ -16,6 +16,16 @@ from . import kinematics_mm as kin
 
 SIM_PORT_NAME = "sim"
 
+# Stale ruchu z src/main/config.h (nie sa geometria, wiec nie ma ich w YAML).
+J1_MAX_SPEED = 4000.0                          # kroki/s
+J2_MAX_SPEED = 32.0 * kin.STEPS_PER_DEG_J2
+Z_MAX_SPEED = 3000.0
+TOOL_MAX_SPEED = 1200.0
+HOMING_BACKOFF_J1_DEG = 4.5
+HOMING_BACKOFF_Z_MM = 2.0
+J2_AFTER_HOMING_DEG = 0.0
+J2_SETHOME_ALL_DEG = 0.0
+
 
 class SerialTransport:
     """Transport przez pyserial (prawdziwy robot, polaczenie przewodowe USB)."""
@@ -96,10 +106,11 @@ class SimulatedTransport:
         self._out: Deque[str] = deque(["READY SCARA-FW 2.2 (SIM)"])
         self._lock = Lock()
         # Bazowe tempo osi przy 100% (zgodne z config.h: kroki/s / przelicznik).
-        self.j1 = _SimAxis(4000.0 / 177.7778)   # ~22.5 deg/s
-        self.j2 = _SimAxis(4000.0 / 124.4444)   # ~32.1 deg/s
-        self.z = _SimAxis(3000.0 / 400.0)       # 7.5 mm/s
-        self.tool = _SimAxis(1200.0 / 8.8889)   # ~135 deg/s
+        self.j1 = _SimAxis(J1_MAX_SPEED / kin.STEPS_PER_DEG_J1)
+        self.j2 = _SimAxis(J2_MAX_SPEED / kin.STEPS_PER_DEG_J2)
+        self.z = _SimAxis(Z_MAX_SPEED / kin.STEPS_PER_MM_Z)
+        self.tool = _SimAxis(TOOL_MAX_SPEED / kin.STEPS_PER_DEG_TOOL)
+        self.j1_referenced = False  # jak j1Referenced w main.ino
         self.homed_j1 = False
         self.homed_j2 = False
         self.homed_z = False
@@ -146,6 +157,20 @@ class SimulatedTransport:
 
     def _err(self, code: str, msg: str) -> None:
         self._reply(f"ERR {code} {msg}")
+
+    def _path_collides(self, now: float, j1: float, j2: float) -> bool:
+        """Odrzuca ruch wchodzacy w strefe kolizji J1-J2 (blad jak w firmware)."""
+        start = (self.j1.position(now), self.j2.position(now))
+        if not kin.path_hits_collision_zone(start, (j1, j2)):
+            return False
+        self._err("EXCLUSION_ZONE", "kolizja J1-J2 z wozkiem Z na trasie - najpierw "
+                                    "wyprostuj J2 albo zmniejsz |J1|")
+        return True
+
+    def _collides(self, now: float, axis: str, target: float) -> bool:
+        if axis == "J1":
+            return self._path_collides(now, target, self.j2.position(now))
+        return self._path_collides(now, self.j1.position(now), target)
 
     def _parse_param(self, args: str, key: str) -> Optional[float]:
         for token in args.split():
@@ -218,16 +243,32 @@ class SimulatedTransport:
         if axis not in ("", "J1", "J2", "Z"):
             self._err("BAD_CMD", "uzycie: HOME [J1|J2|Z]")
             return
+        # Te same warunki co commandHome() w main.ino.
+        if axis in ("", "J2") and self.j1_referenced:
+            j1 = self.j1.position(time.monotonic())
+            if (abs(j1) > kin.COLLISION_J1_NEAR_DEG + kin.COLLISION_EPS_DEG
+                    and not (self.homed_j1 and self.homed_j2)):
+                self._err("HOMING_FAIL", "J1 zbyt skrecone, J2 uderzyloby w wozek - "
+                                         "ENABLE i odjedz JOGR J1 do |J1| < 60")
+                return
+        if axis == "J1" and not self.homed_j2:
+            self._err("NOT_HOMED", "najpierw HOME J2 (lokiec musi byc na 0)")
+            return
         time.sleep(0.3)
+        # Kolejnosc jak w firmware: Z -> J2 -> J2 na 0 -> J1.
         if axis in ("", "Z"):
-            self.z.jump_to(kin.Z_MIN_MM)
+            self.z.jump_to(kin.Z_HOME_POS_MM + HOMING_BACKOFF_Z_MM)
             self.homed_z = True
-        if axis in ("", "J1"):
-            self.j1.jump_to(kin.J1_MIN_DEG)
-            self.homed_j1 = True
         if axis in ("", "J2"):
-            self.j2.jump_to(kin.J2_MIN_DEG)
+            if (self.j1_referenced and abs(self.j1.position(time.monotonic()))
+                    > kin.COLLISION_J1_NEAR_DEG + kin.COLLISION_EPS_DEG):
+                self.j1.jump_to(0.0)
+            self.j2.jump_to(J2_AFTER_HOMING_DEG)
             self.homed_j2 = True
+        if axis in ("", "J1"):
+            self.j2.jump_to(J2_AFTER_HOMING_DEG)
+            self.j1.jump_to(kin.J1_HOME_POS_DEG + HOMING_BACKOFF_J1_DEG)
+            self.homed_j1 = self.j1_referenced = True
         self._reply("OK")
 
     def _sethome(self, args: str) -> None:
@@ -241,19 +282,19 @@ class SimulatedTransport:
                 self._err("BAD_CMD", "niepoprawna wartosc")
                 return
         if axis == "":
-            self.j1.jump_to(kin.J1_MIN_DEG)
-            self.j2.jump_to(kin.J2_MIN_DEG)
-            self.z.jump_to(kin.Z_MIN_MM)
+            self.j1.jump_to(kin.J1_HOME_POS_DEG)
+            self.j2.jump_to(J2_SETHOME_ALL_DEG)
+            self.z.jump_to(kin.Z_HOME_POS_MM)
             self.tool.jump_to(0.0)
-            self.homed = True
+            self.homed = self.j1_referenced = True
         elif axis == "J1":
-            self.j1.jump_to(kin.J1_MIN_DEG if value is None else value)
-            self.homed_j1 = True
+            self.j1.jump_to(kin.J1_HOME_POS_DEG if value is None else value)
+            self.homed_j1 = self.j1_referenced = True
         elif axis == "J2":
-            self.j2.jump_to(kin.J2_MIN_DEG if value is None else value)
+            self.j2.jump_to(kin.J2_HOME_POS_DEG if value is None else value)
             self.homed_j2 = True
         elif axis == "Z":
-            self.z.jump_to(kin.Z_MIN_MM if value is None else value)
+            self.z.jump_to(kin.Z_HOME_POS_MM if value is None else value)
             self.homed_z = True
         elif axis == "TOOL":
             self.tool.jump_to(0.0 if value is None else value)
@@ -284,8 +325,12 @@ class SimulatedTransport:
             return
         lo, hi, sim_axis, axis_homed = table[axis_name]
         target = sim_axis.position(now) + delta
-        if axis_homed and not (lo <= target <= hi):
+        # Zjazd z krancowki w strone zakresu jest dozwolony (jak w firmware).
+        if axis_homed and ((target < lo and delta < 0) or (target > hi and delta > 0)):
             self._err("JOINT_LIMIT", "cel poza zakresem osi")
+            return
+        if (self.homed_j1 and self.homed_j2 and axis_name in ("J1", "J2")
+                and self._collides(now, axis_name, target)):
             return
         sim_axis.move_to(target, now, self.speed_pct)
         self._done_pending = True
@@ -316,6 +361,11 @@ class SimulatedTransport:
             return
         if z is not None and not (kin.Z_MIN_MM <= z <= kin.Z_MAX_MM):
             self._err("JOINT_LIMIT", "Z poza zakresem")
+            return
+        if tool is not None and not (kin.TOOL_MIN_DEG <= tool <= kin.TOOL_MAX_DEG):
+            self._err("JOINT_LIMIT", "TOOL poza zakresem")
+            return
+        if self._path_collides(now, j1, j2):
             return
         self.j1.move_to(j1, now, self.speed_pct)
         self.j2.move_to(j2, now, self.speed_pct)
@@ -353,6 +403,8 @@ class SimulatedTransport:
         if not (lo <= value <= hi):
             self._err("JOINT_LIMIT", f"{axis} poza zakresem")
             return
+        if axis in ("J1", "J2") and self._collides(now, axis, value):
+            return
         sim_axis.move_to(value, now, self.speed_pct)
         self._done_pending = True
         self._reply("OK")
@@ -370,7 +422,8 @@ class SimulatedTransport:
             return
         j1, j2 = ik
         reachable = int(kin.joints_within_limits(j1, j2)
-                        and not kin.in_column_exclusion(x, y))
+                        and not kin.in_column_exclusion(x, y)
+                        and not kin.in_collision_zone(j1, j2))
         self._reply(f"OK J1={j1:.4f} J2={j2:.4f} REACHABLE={reachable}")
 
     def _speed(self, args: str) -> None:

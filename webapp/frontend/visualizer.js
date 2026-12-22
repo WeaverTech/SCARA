@@ -1,10 +1,14 @@
 /* Wizualizacja 2D SCARA (widok z gory) na <canvas>.
-   Geometria zgodna z firmware: L1=139.928, L2=140.0, kolumna w (-165, 0),
-   strefa wykluczenia R=45, zasieg 0.072..279.928 mm. */
+   Geometria przychodzi z backendu (/api/geometry), a tam z
+   config/geometria_robota.yaml. */
 
 const VIZ = (() => {
-  const L1 = 139.928, L2 = 140.0, COL_X = -165.0, EXCL_R = 45.0;
-  const R_MAX = 279.928;
+  let L1 = 0, L2 = 0, COL_X = 0, EXCL_R = 0, R_MAX = 0;
+
+  function configure(g) {
+    L1 = g.l1; L2 = g.l2; COL_X = g.column_x; EXCL_R = g.exclusion_r;
+    R_MAX = L1 + L2;
+  }
 
   const canvas = document.getElementById("canvas");
   const ctx = canvas.getContext("2d");
@@ -55,6 +59,7 @@ const VIZ = (() => {
   }
 
   function draw(status, points) {
+    if (!R_MAX) return;  // geometria jeszcze nie wczytana
     computeTransform();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -121,5 +126,5 @@ const VIZ = (() => {
 
   function clearTrail() { trail = []; }
 
-  return { draw, clearTrail };
+  return { configure, draw, clearTrail };
 })();

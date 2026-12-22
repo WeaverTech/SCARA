@@ -21,14 +21,13 @@ Dane mechaniczne robota w wersji z modelu Fusion `SCARA_FRAME_V3` są w [`config
 
 ## Zanim zmienisz liczby
 
-Przeczytaj [`docs/STATUS.md`](docs/STATUS.md). Świadomie zostały dwie niespójności i nie wolno ich „naprawić” przez skopiowanie jednej wartości do drugiej:
+Przeczytaj [`docs/STATUS.md`](docs/STATUS.md). Liczby mechaniczne bierz tylko z [`config/geometria_robota.yaml`](config/geometria_robota.yaml), a nie z `cad/v1/SCARA.step` (L1 ≈ 170 mm, pasek na osi Z) ani ze starszych opisów (J2 14:1).
 
-1. Długości ramion. Firmware, `sim/` i `webapp/` mają L1 = 139.928 mm, L2 = 140 mm. Odległości osi w `cad/v1/SCARA.step` to około 170 mm i 150 mm.
-2. Oś Z. CAD v1 to pasek GT2 i koła 36T. Firmware ma `STEPS_PER_MM_Z = 400` (śruba, odpowiednik T8x8).
+Python (`webapp/`, `sim/`, `ros2/`) wczytuje je z YAML przez `webapp/backend/geometry.py`. Ręcznie przepisane są tylko [`src/main/config.h`](src/main/config.h) i [`sim/scara.urdf`](sim/scara.urdf); zgodność pilnują testy. Piny, prędkości, `ELBOW_PRESENT` i wersja `SCARA-FW 2.2` są w `config.h`.
 
-Piny, przełożenie J1 20:1, przełożenie J2 **14:1**, mikrokrok 1/16 i wersja `SCARA-FW 2.2` bierz z [`src/main/config.h`](src/main/config.h). Starsze README pisały, że łokieć jest 20:1 — to nieaktualne. `ELBOW_PRESENT` jest w `config.h`.
+Miejsca oparte na założeniu mają komentarz `TODO geometria Pn` (`grep -rn "TODO geometria"`), a pytania są w [`docs/pytania_geometria.md`](docs/pytania_geometria.md).
 
-`cad/v2/` to propozycja mechaniczna (nie zbudowana). Nie przepisuj pod nią firmware, dopóki użytkownik nie wybierze wariantu (zakres J1, skok Z, skok śruby).
+`cad/v2/` to wcześniejsza propozycja mechaniczna, zastąpiona przez model V3. Nie przepisuj pod nią firmware.
 
 ## Mapa
 
@@ -41,9 +40,10 @@ Piny, przełożenie J1 20:1, przełożenie J2 **14:1**, mikrokrok 1/16 i wersja 
 | `ros2/scara_ros/` | driver ROS 2 Jazzy, launch, rosbag | `ros2/scara_ros/README.md` |
 | `cad/v1/` | STEP i rendery zbudowanego modelu | `cad/README.md` |
 | `cad/v2/` | model CadQuery nowej osi Z, sztywność, rendery | `cad/v2/README.md` |
+| `tests/firmware/` | `main.ino` na PC (g++) z atrapą sprzętu | `test_firmware.py` |
 | `docs/` | stan, okablowanie, historia | `docs/README.md` |
 
-Kinematyka w milimetrach jest zdublowana: `sim/kinematics.py` (metry) i `webapp/backend/kinematics_mm.py` (milimetry). Obie mają trzymać te same stałe co `config.h`.
+Kinematyka w milimetrach jest zdublowana: `sim/kinematics.py` (metry) i `webapp/backend/kinematics_mm.py` (milimetry). Stałe obu pochodzą z tego samego loadera YAML.
 
 ## Jak sprawdzić, że nic się nie rozsypało
 
@@ -52,6 +52,7 @@ cd webapp && python3 -m pytest tests/ -q
 cd sim    && python3 -m pytest -q
 cd cad/v2 && python3 -m pytest -q test_stiffness.py
 cd ros2/scara_ros && python3 -m pytest -q test/test_protocol.py   # bez ROS
+python3 -m pytest -q tests/firmware   # z katalogu głównego, wymaga g++
 ```
 
 Pełny test pakietu ROS 2 (`colcon test --base-paths ros2`) wymaga ROS 2 Jazzy; CI robi go w kontenerze `ros:jazzy-ros-base`.

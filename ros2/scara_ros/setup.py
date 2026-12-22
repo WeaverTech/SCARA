@@ -16,6 +16,8 @@ setup(
         (f"share/{package_name}", ["package.xml"]),
         (f"share/{package_name}/launch", glob("launch/*.launch.py")),
         (f"share/{package_name}/urdf", ["../../sim/scara.urdf"]),
+        # sim_backend/geometry.py czyta stad geometrie po instalacji
+        (f"share/{package_name}/config", ["../../config/geometria_robota.yaml"]),
     ],
     install_requires=["setuptools"],
     extras_require={"test": ["pytest"]},

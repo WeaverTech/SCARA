@@ -2,11 +2,11 @@
 
 Lista zadań, które da się zrobić jako osobne, zamknięte kawałki pracy (jedna gałąź, jeden PR, testy). Kolejność to proponowany priorytet. Przy każdym zadaniu jest zaznaczone, czy wymaga robota na stole.
 
-Zasady z [`STATUS.md`](STATUS.md) obowiązują dalej: żadne zadanie nie zmienia L1/L2, `STEPS_PER_MM_Z` ani geometrii osi Z bez pomiaru albo decyzji właściciela.
+Zasady z [`STATUS.md`](STATUS.md) obowiązują dalej: geometria zmienia się tylko przez `config/geometria_robota.yaml`.
 
 | # | Zadanie | Sprzęt | Dotyka |
 | --- | --- | --- | --- |
-| 1 | Test spójności stałych | nie | `sim/`, `webapp/backend/`, `src/main/config.h` |
+| 1 | Test spójności stałych — **zrobione** (`tests/firmware`, `sim/test_kinematics.py`) | nie | `sim/`, `webapp/backend/`, `src/main/config.h` |
 | 2 | Parser protokołu firmware testowany na PC | nie | `src/main/`, nowy katalog testów |
 | 3 | Kalibracja L1/L2 z pomiarów | pomiary | `sim/`, nowy skrypt |
 | 4 | Profile prędkości w ruchu liniowym | nie | `webapp/backend/interpolation.py` |

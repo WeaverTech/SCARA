@@ -2,14 +2,14 @@
 
 [![CI](https://github.com/WeaverTech/SCARA/actions/workflows/ci.yml/badge.svg)](https://github.com/WeaverTech/SCARA/actions/workflows/ci.yml) · licencja [MIT](LICENSE)
 
-> **In English.** A desktop SCARA arm I design and build myself: 2020 aluminium frame, two 3D-printed cycloidal reducers (shoulder 20:1, elbow 14:1), Z column and a rotating end effector. The repository holds the whole software stack:
+> **In English.** A desktop SCARA arm I design and build myself: 2020 aluminium frame, a 3D-printed cycloidal shoulder reducer (20:1), belt-driven elbow and tool (GT2 60/16), Z column and a rotating end effector. The repository holds the whole software stack:
 > Arduino Mega 2560 firmware (C++, AccelStepper, own serial protocol, inverse kinematics, homing),
 > a browser teach pendant (FastAPI + WebSocket backend, vanilla JS canvas frontend, linear interpolation, point/program storage, built-in protocol simulator so it runs without hardware),
 > a ROS 2 (Jazzy) driver package with launch, rosbag recording and launch_testing,
 > a Python serial client, a kinematics/URDF/PyBullet simulation and a parametric CadQuery model with a beam-stiffness analysis of the next Z axis.
 > Tests run on every push (Python suites + firmware compile for Mega 2560). Documentation is in Polish; planned software work is listed in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
-Robot SCARA na profilach aluminiowych 2020, z dwiema przekładniami cykloidalnymi (bark i łokieć), osią Z i obrotowym efektorem. Elektronika: Arduino Mega 2560, 4× TB6600, 4× NEMA 17, gripper SG90.
+Robot SCARA na profilach aluminiowych 2020, z przekładnią cykloidalną na barku, łokciem i efektorem na paskach GT2 60/16 oraz osią Z na śrubie T8x8. Elektronika: Arduino Mega 2560, 4× TB6600, 4× NEMA 17, gripper SG90.
 
 **Pracuj z gałęzi `main`.** Innych gałęzi nie ma. Zamknięte PR-y #1–#4 są starsze i sprzeczne z tym stanem — opis w [`docs/HISTORY.md`](docs/HISTORY.md).
 
@@ -42,7 +42,7 @@ cad/v2/       propozycja nowej osi Z — nie jest zbudowana i nie jest we firmwa
 docs/         stan projektu, okablowanie, historia wrzutów
 ```
 
-Jedno źródło pinów, przełożeń i limitów programowych: [`src/main/config.h`](src/main/config.h). Reszta ma się z nim zgadzać. Wyjątkiem są wymiary ramion i napęd osi Z — CAD i firmware się tu różnią, a rozstrzygnięcie jest w [`docs/STATUS.md`](docs/STATUS.md). Nie poprawiaj jednej liczby tak, żeby „pasowała” do drugiej, bez pomiaru.
+Jedno źródło danych mechanicznych: [`config/geometria_robota.yaml`](config/geometria_robota.yaml) (zasady: [`docs/GEOMETRIA.md`](docs/GEOMETRIA.md)). Piny i prędkości są w [`src/main/config.h`](src/main/config.h).
 
 ## Uruchomienie
 
@@ -57,6 +57,7 @@ uvicorn backend.main:app --host 127.0.0.1 --port 8000
 # testy
 cd webapp && python3 -m pytest tests/ -q
 cd sim    && python3 -m pytest -q
+python3 -m pytest -q tests/firmware        # z katalogu głównego, wymaga g++
 cd cad/v2 && python3 -m pytest -q          # bez CadQuery; model 3D wymaga paczek z cad/v2/requirements.txt
 ```
 
@@ -64,6 +65,6 @@ Szczegóły protokołu (`PING`, `MOVE`, `JOG`, `SETHOME`, `GRIP`) są w [`host/R
 
 ## Stan w jednym akapicie
 
-CAD v1 (czerwiec 2026) ma ramę 2020, oś Z na dwóch wałkach 8 mm i pasku GT2 oraz ramię z dwiema przekładniami cykloidalnymi. Firmware 2.2 umie jechać po kinematyce odwrotnej, homować (albo przyjąć pozycję ręcznie przez `SETHOME`) i gada z panelem webowym. Oś Z v2 — trzy wałki 12 mm w trójkącie, silnik J1 w środku, śruba T8, zabudowa — jest policzona i wymodelowana w `cad/v2/`, ale nie zastąpiła v1 w kodzie sterującym.
+Kod opisuje mechanikę V3 z modelu Fusion: oś Z na trzech wałkach i śrubie T8x8, bark na przekładni cykloidalnej, łokieć i efektor na paskach 60/16. Wartości są z modelu, niezmierzone, a robot nie był z nimi uruchamiany. Firmware 2.2 umie jechać po kinematyce odwrotnej, homować (albo przyjąć pozycję ręcznie przez `SETHOME`) i gada z panelem webowym. `cad/v1/` i `cad/v2/` to wcześniejsza maszyna i wcześniejsza propozycja osi Z.
 
 ![Propozycja v2](cad/v2/renders/v2_enclosed_iso.png)

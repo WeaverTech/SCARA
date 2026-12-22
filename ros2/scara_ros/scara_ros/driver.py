@@ -6,11 +6,11 @@ Publikuje:
   ~/last_error            std_msgs/String         ostatni blad firmware ("KOD: opis")
 
 Subskrybuje:
-  ~/move_to               geometry_msgs/Point     cel TCP w ukladzie barku: x, y [m], z = skok osi Z [m]
+  ~/move_to               geometry_msgs/Point     cel TCP w ukladzie barku: x, y [m], z = os Z [m], 0 = pozycja 0 modelu
 
 Serwisy:
   ~/home                  std_srvs/Trigger        homing na krancowkach (HOME)
-  ~/set_home              std_srvs/Trigger        homing reczny: biezaca pozycja = krancowa (SETHOME)
+  ~/set_home              std_srvs/Trigger        homing reczny (SETHOME): J1 i Z na krancowkach, J2 wyprostowane
   ~/grip                  std_srvs/SetBool        gripper: true = zamkniety
   ~/stop                  std_srvs/Trigger        STOP
 
@@ -113,7 +113,7 @@ class ScaraDriver(Node):
 
     def _on_home(self, _request, response):
         # Homing w firmware jest blokujacy: na sprzecie moze trwac do kilku minut.
-        return self._run("HOME", response, timeout=180.0)
+        return self._run("HOME", response, timeout=300.0)
 
     def _on_set_home(self, _request, response):
         return self._run("SETHOME", response)

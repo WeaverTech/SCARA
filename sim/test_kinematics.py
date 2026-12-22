@@ -1,12 +1,17 @@
 """Testy kinematyki SCARA: round-trip FK/IK, limity, mapowanie krokow."""
 
 import math
+import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import pytest
 
 from kinematics import (
+    GEOMETRY,
     J1_STEPS_PER_DEG,
     J2_STEPS_PER_DEG,
+    TOOL_STEPS_PER_DEG,
+    Z_COL_EXCLUSION_R,
     Z_STEPS_PER_MM,
     JointState,
     Pose,
@@ -22,29 +27,56 @@ def kin() -> ScaraKinematics:
 def test_constants_match_firmware():
     # (200 * 16 * 20) / 360 = 177.7778 (bark, cykloidalna 20:1)
     assert J1_STEPS_PER_DEG == pytest.approx(177.7778, abs=1e-3)
-    # (200 * 16 * 14) / 360 = 124.4444 (lokiec, cykloidalna 14:1)
-    assert J2_STEPS_PER_DEG == pytest.approx(124.4444, abs=1e-3)
+    # (200 * 16 * 60/16) / 360 = 33.3333 (lokiec i efektor, pasek GT2 60/16)
+    assert J2_STEPS_PER_DEG == pytest.approx(33.3333, abs=1e-3)
+    assert TOOL_STEPS_PER_DEG == pytest.approx(33.3333, abs=1e-3)
     # Sruba napedowa osi Z.
     assert Z_STEPS_PER_MM == pytest.approx(400.0, abs=1e-6)
 
 
-def test_geometry_matches_cad():
+def test_geometry_matches_yaml():
     kin = ScaraKinematics()
-    assert kin.l1 == pytest.approx(0.139928, abs=1e-9)
+    assert kin.l1 == pytest.approx(0.139930, abs=1e-9)
     assert kin.l2 == pytest.approx(0.140000, abs=1e-9)
-    # MAX_REACH = L1 + L2 = 279.928 mm, MIN_REACH = |L1 - L2| = 0.072 mm
-    assert (kin.l1 + kin.l2) * 1000.0 == pytest.approx(279.928, abs=1e-6)
-    assert abs(kin.l1 - kin.l2) * 1000.0 == pytest.approx(0.072, abs=1e-6)
+    # MAX_REACH = L1 + L2 = 279.930 mm, MIN_REACH = |L1 - L2| = 0.070 mm
+    assert (kin.l1 + kin.l2) * 1000.0 == pytest.approx(279.930, abs=1e-6)
+    assert abs(kin.l1 - kin.l2) * 1000.0 == pytest.approx(0.070, abs=1e-6)
+
+
+def test_urdf_matches_yaml(kin):
+    """URDF jest pisany recznie - dlugosci i limity musza zgadzac sie z YAML."""
+    root = ET.parse(Path(__file__).with_name("scara.urdf")).getroot()
+    joints = {j.get("name"): j for j in root.iter("joint")}
+
+    def x_of(name):
+        return float(joints[name].find("origin").get("xyz").split()[0])
+
+    assert x_of("shoulder") == pytest.approx(kin.z_offset)
+    assert x_of("elbow") == pytest.approx(kin.l1)
+    assert x_of("tool") == pytest.approx(kin.l2)
+    for name, limits in (("z_lift", kin.z_limits), ("shoulder", kin.theta1_limits),
+                         ("elbow", kin.theta2_limits), ("tool", kin.theta_tool_limits)):
+        lim = joints[name].find("limit")
+        got = (float(lim.get("lower")), float(lim.get("upper")))
+        assert got == pytest.approx(limits, abs=1e-4), name
+
+
+def test_new_limits(kin):
+    assert (GEOMETRY.j1_min, GEOMETRY.j1_max) == (-105.5, 107.0)
+    assert (GEOMETRY.j2_min, GEOMETRY.j2_max) == (-114.0, 117.0)
+    assert (GEOMETRY.z_min, GEOMETRY.z_max) == (-104.0, 162.0)
+    assert not kin.within_limits(JointState(theta1=math.radians(110)))
+    assert not kin.within_limits(JointState(theta2=math.radians(-116)))
 
 
 def test_column_exclusion_zone():
     kin = ScaraKinematics()
     # Punkt w srodku kolumny (x = -z_offset) - zabroniony.
     assert kin.in_column_exclusion(-kin.z_offset, 0.0)
-    # Punkt 44 mm od osi kolumny - nadal w strefie (promien 45 mm).
-    assert kin.in_column_exclusion(-kin.z_offset + 0.044, 0.0)
-    # Punkt 46 mm od osi kolumny - poza strefa.
-    assert not kin.in_column_exclusion(-kin.z_offset + 0.046, 0.0)
+    # 1 mm przed i 1 mm za brzegiem strefy.
+    r = Z_COL_EXCLUSION_R
+    assert kin.in_column_exclusion(-kin.z_offset + r - 0.001, 0.0)
+    assert not kin.in_column_exclusion(-kin.z_offset + r + 0.001, 0.0)
     # Typowy punkt roboczy przed robotem - poza strefa.
     assert not kin.in_column_exclusion(0.200, 0.050)
 
@@ -113,7 +145,7 @@ def test_step_mapping(kin):
     steps = kin.joint_to_steps(q)
     assert steps["z"] == round(10.0 * Z_STEPS_PER_MM)  # 10 mm
     assert steps["shoulder"] == round(J1_STEPS_PER_DEG)  # 1 deg (20:1)
-    assert steps["elbow"] == round(J2_STEPS_PER_DEG)  # 1 deg (14:1)
+    assert steps["elbow"] == round(J2_STEPS_PER_DEG)  # 1 deg (pasek 60/16)
 
 
 def test_within_limits(kin):

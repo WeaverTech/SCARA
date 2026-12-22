@@ -1,10 +1,10 @@
 # Kinematyka i symulacja SCARA
 
 Modul opisuje pelna kinematyke robota (model URDF), analityczna kinematyke
-prosta/odwrotna oraz symulacje w PyBullet. Stale napedu sa spojne z
-[`../src/main/config.h`](../src/main/config.h). Wymiary L1/L2 i naped osi Z
-nie sa uzgodnione z CAD — patrz [`../docs/STATUS.md`](../docs/STATUS.md).
-Nie zmieniac liczb „dla zgodnosci z STEP” bez pomiaru.
+prosta/odwrotna oraz symulacje w PyBullet. Wymiary, przelozenia i limity
+`kinematics.py` wczytuje z [`../config/geometria_robota.yaml`](../config/geometria_robota.yaml);
+`scara.urdf` jest pisany recznie, a zgodnosc sprawdza `test_kinematics.py`.
+Wartosci sa z modelu, niezmierzone — patrz [`../docs/STATUS.md`](../docs/STATUS.md).
 
 ## Zawartosc
 
@@ -23,22 +23,22 @@ SCARA z czterema osiami (wszystkie osie obrotowe sa pionowe, +Z):
 ```
 world
   └─(fixed)        base_column        # pionowa wieza z profili 2020
-      └─(Z, prismatic)  z_carriage    # CAD v1: pasek GT2; firmware: sruba
+      └─(Z, prismatic)  z_carriage    # sruba T8x8
           └─(shoulder, revolute) link1   # bark,  cykloidalna 20:1
-              └─(elbow, revolute)  link2  # lokiec, cykloidalna 14:1 (config.h)
+              └─(elbow, revolute)  link2  # lokiec, pasek GT2 60/16
                   └─(tool, revolute) tool_link  # efektor (pasek)
                       └─(fixed) tool_tip         # punkt TCP
 ```
 
-Parametry (zmierzone w CAD):
+Parametry (z YAML, stan na wersje 1):
 
 | Symbol | Wartosc | Opis |
 | --- | ---: | --- |
-| `z_offset` | 0.165 m | Kolumna -> os barku |
-| `L1` | 0.139928 m | Bark -> lokiec |
+| `z_offset` | 0.148 m | Kolumna -> os barku |
+| `L1` | 0.13993 m | Bark -> lokiec |
 | `L2` | 0.140000 m | Lokiec -> efektor |
-| zakres Z | 0–0.15 m | Skok osi Z |
-| strefa wykluczenia | R = 0.045 m | Wokol kolumny Z |
+| zakres Z | -0.104–0.162 m | Wzgledem pozycji 0 modelu |
+| strefa wykluczenia | R = 0.109 m | Wokol kolumny Z |
 
 ## Kinematyka prosta (FK)
 
@@ -70,9 +70,9 @@ Zwraca `None`, gdy punkt jest poza zasiegiem `|L1−L2| ≤ r ≤ L1+L2`.
 
 ```
 J1 bark   (cykloidalna 20:1): (200·16·20)/360 = 177.7778 kroków/°
-J2 lokiec (cykloidalna 14:1): (200·16·14)/360 = 124.4444 kroków/°
+J2 lokiec (pasek 60/16):      (200·16·3.75)/360 = 33.3333 kroków/°
 oś Z (śruba napędowa):        400 kroków/mm
-efektor (pasek):              (200·16·ratio)/360
+efektor (pasek 60/16):        (200·16·3.75)/360 = 33.3333 kroków/°
 ```
 
 ## Uruchomienie
@@ -119,7 +119,6 @@ Aby uzyc realnych ksztaltow:
 
 ## Status / TODO
 
-- [ ] Uzgodnic L1/L2 z pomiarem. Firmware ma 139.928 / 140 mm, STEP v1 ma 170 / 150 mm (`docs/STATUS.md`).
-- [ ] Doprecyzowac limity stawow (z renderu widoczne adnotacje 60°/15°/25°).
+- [ ] Potwierdzic L1/L2 pomiarem na robocie (139.93 / 140 mm z modelu).
 - [ ] Dodac siatki STL dla lepszej wizualizacji i kolizji.
 - [ ] (Opcjonalnie) pakiet ROS 2 + MoveIt 2.

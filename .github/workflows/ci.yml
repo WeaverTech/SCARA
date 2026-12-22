@@ -28,6 +28,10 @@ jobs:
         working-directory: ros2/scara_ros
         run: python -m pytest -q test/test_protocol.py
 
+      # prawdziwy main.ino skompilowany g++ z atrapa sprzetu
+      - name: firmware (logika na PC)
+        run: python -m pytest -q tests/firmware
+
   ros2:
     runs-on: ubuntu-latest
     container: ros:jazzy-ros-base
@@ -38,7 +42,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: |
           apt-get update
-          apt-get install -y --no-install-recommends python3-serial python3-pytest \
+          apt-get install -y --no-install-recommends python3-serial python3-yaml python3-pytest \
             ros-jazzy-robot-state-publisher ros-jazzy-launch-testing-ros \
             ros-jazzy-rosbag2-storage-mcap
       - name: colcon build + test (driver na symulatorze protokolu)

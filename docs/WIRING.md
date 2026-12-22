@@ -7,8 +7,7 @@ serwo SG90 (gripper), opcjonalnie 3 krancowki optyczne.
 To jest aktualna mapa pinow. Starsze szkice (PR #1, galezie
 `scara-robot-v1` i `scara-project-scaffold-7917`) mialy inne piny
 (D2–D10, krancowki D18/D19 albo D22/D23) — nie wracac do nich.
-Os Z w CAD v1 jest na pasku GT2, a ten schemat i firmware zakladaja
-srube (400 krokow/mm). Rozbieznosc: [`STATUS.md`](STATUS.md).
+Os Z: sruba T8x8, 400 krokow/mm. Mechanika i wartosci: [`STATUS.md`](STATUS.md).
 
 ## Schemat ogolny
 
@@ -55,8 +54,8 @@ kazdego sterownika do **GND Arduino**. Wejscia `+` do pinow:
 | --- | ---: | ---: | ---: | --- |
 | Z (sruba) | 22 | 23 | 24 | GND Arduino |
 | J1 (bark, 20:1) | 26 | 27 | 28 | GND Arduino |
-| J2 (lokiec, 14:1) | 30 | 31 | 32 | GND Arduino |
-| TOOL (efektor) | 34 | 35 | 36 | GND Arduino |
+| J2 (lokiec, pasek 60/16) | 30 | 31 | 32 | GND Arduino |
+| TOOL (efektor, pasek 60/16) | 34 | 35 | 36 | GND Arduino |
 
 Logika ENA w firmware: pin **LOW = sterownik zalaczony** (ENABLE),
 pin HIGH = odlaczony (DISABLE/ESTOP). Przy wspolnej katodzie dziala to
@@ -75,8 +74,8 @@ Kazdy TB6600:
 
 Pary cewek NEMA 17 znajdziesz multimetrem (para = ok. 1-3 om) albo
 zwierajac dwa przewody - jesli walem kreci sie ciezko, to jest para.
-Zamiana A+ z A- odwraca kierunek obrotow (alternatywa: `HOMING_DIR_*`
-w `config.h`).
+Zamiana A+ z A- odwraca kierunek obrotow (dla J2 alternatywa:
+`J2_DIR_INVERTED` w `config.h`).
 
 **Przekroje:** 24 V do sterownikow oraz silniki min. 0.5 mm2 (AWG20).
 Sygnaly logiczne moga byc cienkie (0.25 mm2), najlepiej skrecane parami.
@@ -128,9 +127,13 @@ pobrac >0.5 A i zresetuje plytke. Katy otwarcia/zamkniecia: `GRIPPER_OPEN_DEG`
 2. Podlacz USB (bez 24 V) - wgraj firmware, w monitorze portu (115200)
    sprawdz `PING` -> `OK PONG`.
 3. Podaj 24 V, komenda `ENABLE` - silniki powinny "zesztywniec".
-4. `SETHOME`, potem `JOGR J1 5` - os ma sie ruszyc o 5 stopni. Sprawdz
-   kierunki wszystkich osi (`JOGR J2/Z/TOOL ...`); odwrocone kierunki
-   napraw zamiana A+/A- albo znakiem `HOMING_DIR_*`.
+4. Ustaw ramie recznie na wprost (|J1| < 60 st., J2 ok. 0). **Nie wysylaj jeszcze
+   `HOME`.** Predkosc `SPEED 10`, potem `JOGR J1 5` i `JOGR J2 5`: obie osie maja
+   obrocic sie o 5 stopni PRZECIWNIE do ruchu wskazowek zegara (z gory),
+   `JOGR Z 5` ma podniesc wozek o 5 mm. Zly kierunek J2: ustaw `J2_DIR_INVERTED`
+   na 1 w `config.h`. Zly kierunek J1/Z: zamien A+ z A-.
+   Potem wcisnij recznie kazda krancowke (`ERR LIMIT_HIT` z nazwa osi), `ENABLE`
+   i dopiero wtedy `HOME`, z reka na wylaczniku 24 V.
 5. `GRIP 1` / `GRIP 0` - test grippera.
 6. Dalej pracuj z aplikacji webowej (`webapp/`), najpierw na 10-20%
    predkosci.

@@ -17,4 +17,4 @@ Plik [`config/geometria_robota.yaml`](../config/geometria_robota.yaml) jest jedy
 
 ## Relacja do starszych dokumentów
 
-`docs/STATUS.md` i `cad/v2/` opisują wcześniejszy stan (L1 ≈ 170 mm z CAD v1, propozycję osi Z z wałkami 12 mm, J2 14:1). Dla nowej mechaniki obowiązuje YAML. Przełożenia J2/J3 i limity w `config.h` są nieaktualne względem YAML i czekają na zmianę.
+`cad/v1/` i `cad/v2/` opisują wcześniejszy stan (L1 ≈ 170 mm, propozycja osi Z z wałkami 12 mm, J2 14:1). Dla nowej mechaniki obowiązuje YAML. Wartości z YAML w wersji 1 są przeniesione do `config.h`, `sim/scara.urdf` i (przez `webapp/backend/geometry.py`) do kodu Pythona.
