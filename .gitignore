@@ -8,3 +8,6 @@ __pycache__/
 build/
 install/
 log/
+
+# "build/" wyzej ukrywaloby tez pliki Three.js panelu
+!webapp/frontend/vendor/three/build/
