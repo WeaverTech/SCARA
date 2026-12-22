@@ -14,7 +14,7 @@ jobs:
         with:
           python-version: "3.12"
       # pybullet (sim) i cadquery/pyvista (cad/v2) nie sa potrzebne do testow
-      - run: pip install -r webapp/requirements.txt numpy pytest
+      - run: pip install -r webapp/requirements.txt numpy pytest httpx2
       - name: webapp
         working-directory: webapp
         run: python -m pytest tests/ -q
