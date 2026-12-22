@@ -57,6 +57,12 @@ class MoveRequest(BaseModel):
     linear: bool = False
 
 
+class CartesianJogRequest(BaseModel):
+    dx: float = 0.0
+    dy: float = 0.0
+    straight_elbow_up: bool = True
+
+
 class SpeedRequest(BaseModel):
     percent: int = Field(ge=10, le=100)
 

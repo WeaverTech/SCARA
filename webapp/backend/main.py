@@ -12,17 +12,19 @@ Port "sim" uruchamia wbudowany symulator (praca bez sprzetu).
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import mimetypes
 from pathlib import Path
-from typing import Optional, Set
+from typing import Mapping, Optional, Set
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import kinematics_mm as kin
 from .geometry import GEOMETRY
-from .models import (ConnectRequest, GripRequest, HomeRequest,
+from .models import (CartesianJogRequest, ConnectRequest, GripRequest, HomeRequest,
                      JogRelativeRequest, JogRequest, MoveRequest, Point,
                      Program, RawCommandRequest, SetHomeRequest, SpeedRequest)
 from .robot_manager import RobotError, RobotManager
@@ -64,6 +66,36 @@ async def _startup() -> None:
 async def _shutdown() -> None:
     if manager.connected:
         manager.disconnect()
+
+
+def _trusted_request(headers: Mapping[str, str]) -> bool:
+    """Odrzuca zadania z obcych stron otwartych w tej samej przegladarce.
+
+    Origin musi byc adresem panelu. Host musi byc adresem IP albo nazwa lokalna:
+    obca domena wskazujaca na 127.0.0.1 (DNS rebinding) mialaby zgodny Origin.
+    """
+    host = headers.get("host", "").lower()
+    origin = headers.get("origin")
+    try:
+        name = urlsplit(f"//{host}").hostname or ""
+        if origin is not None and urlsplit(origin.lower()).netloc != host:
+            return False
+    except ValueError:
+        return False
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        return bool(name) and ("." not in name or name.endswith(".local"))
+
+
+@app.middleware("http")
+async def _reject_foreign_pages(request, call_next):
+    if not _trusted_request(request.headers):
+        return JSONResponse(status_code=403, content={"detail": {
+            "code": "FORBIDDEN",
+            "message": "zadanie spoza panelu - otworz panel przez localhost albo adres IP"}})
+    return await call_next(request)
 
 
 def _robot_call(fn, *args, **kwargs):
@@ -114,6 +146,7 @@ def api_status():
         "port": manager.port,
         "program_running": manager.program_running,
         "robot": manager.status(),
+        "warnings": storage.warnings,
     }
 
 
@@ -155,6 +188,12 @@ def api_move(req: MoveRequest):
         return {"ok": True, "linear": True}
     joints = _robot_call(manager.move_joint, req.x, req.y, z=req.z,
                          tool=req.tool, elbow_up=req.elbow_up)
+    return {"ok": True, "joints": joints}
+
+
+@app.post("/api/jog_cartesian")
+def api_jog_cartesian(req: CartesianJogRequest):
+    joints = _robot_call(manager.jog_cartesian, req.dx, req.dy, req.straight_elbow_up)
     return {"ok": True, "joints": joints}
 
 
@@ -293,13 +332,7 @@ def api_programs():
 
 @app.post("/api/programs")
 def api_save_program(program: Program):
-    for step in program.steps:
-        if step.type in ("move_joint", "move_linear"):
-            if not step.point or storage.get_point(step.point) is None:
-                raise HTTPException(
-                    status_code=409,
-                    detail={"code": "NO_POINT",
-                            "message": f"punkt '{step.point}' nie istnieje"})
+    _robot_call(manager.check_program, program)
     storage.save_program(program)
     _broadcast({"type": "programs_changed"})
     return {"ok": True}
@@ -343,17 +376,28 @@ def api_stop_program():
 # -------------------------------------------------------------- websocket
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
+    if not _trusted_request(ws.headers):
+        await ws.close(code=1008)
+        return
     await ws.accept()
     q: asyncio.Queue = asyncio.Queue()
     _ws_clients.add(q)
+
+    async def send() -> None:
+        while True:
+            await ws.send_json(await q.get())
+
+    # Odbior sluzy tylko do wykrycia rozlaczenia. Bez niego petla czekalaby na
+    # zdarzenie bez konca i Ctrl+C nie zamykaloby serwera.
+    sender = asyncio.create_task(send())
     try:
         while True:
-            event = await q.get()
-            await ws.send_json(event)
+            await ws.receive_text()
     except WebSocketDisconnect:
         pass
     finally:
         _ws_clients.discard(q)
+        sender.cancel()
 
 
 # --------------------------------------------------------------- frontend

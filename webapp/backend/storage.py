@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 from pathlib import Path
 from threading import Lock
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from .models import Point, Program
 
@@ -21,26 +23,42 @@ class Storage:
         self._lock = Lock()
         self._points: Dict[str, Point] = {}
         self._programs: Dict[str, Program] = {}
+        self.warnings: List[str] = []  # pokazywane w GUI
         self._load()
 
     # ------------------------------------------------------------------ IO
     def _load(self) -> None:
-        if self._points_file.exists():
-            data = json.loads(self._points_file.read_text(encoding="utf-8"))
-            self._points = {p["name"]: Point(**p) for p in data}
-        if self._programs_file.exists():
-            data = json.loads(self._programs_file.read_text(encoding="utf-8"))
-            self._programs = {p["name"]: Program(**p) for p in data}
+        self._points = self._read(self._points_file, Point)
+        self._programs = self._read(self._programs_file, Program)
+
+    def _read(self, path: Path, model: Any) -> Dict[str, Any]:
+        """Uszkodzony plik odklada na bok (nie kasuje) i zaczyna od pustej listy."""
+        if not path.exists():
+            return {}
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return {p["name"]: model(**p) for p in data}
+        except (ValueError, TypeError, KeyError):  # takze ValidationError i Unicode
+            aside = path.with_name(f"{path.name}.uszkodzony-{time.strftime('%Y%m%d-%H%M%S')}")
+            path.replace(aside)
+            self.warnings.append(f"plik {path.name} byl uszkodzony - kopia: {aside.name}")
+            return {}
+
+    @staticmethod
+    def _write(path: Path, payload: list) -> None:
+        """Przez plik tymczasowy: zanik pradu zostawia stary albo nowy plik w calosci."""
+        tmp = path.with_name(path.name + ".tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(json.dumps(payload, indent=2, ensure_ascii=False))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
 
     def _save_points(self) -> None:
-        payload = [p.model_dump() for p in self._points.values()]
-        self._points_file.write_text(
-            json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        self._write(self._points_file, [p.model_dump() for p in self._points.values()])
 
     def _save_programs(self) -> None:
-        payload = [p.model_dump() for p in self._programs.values()]
-        self._programs_file.write_text(
-            json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        self._write(self._programs_file, [p.model_dump() for p in self._programs.values()])
 
     # -------------------------------------------------------------- punkty
     def list_points(self) -> List[Point]:

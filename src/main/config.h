@@ -68,6 +68,11 @@
 #define PIN_TOOL_DIR 35
 #define PIN_TOOL_ENABLE 36
 
+// Krancowka poza homingiem musi byc wcisnieta bez przerwy przez ten czas. Krotszy
+// impuls to zaklocenie z przewodow silnikow, a LIMIT_HIT odlacza wszystkie osie.
+// Przez 5 ms J1 przejedzie najwyzej 0.12 st., J2 0.16 st., a Z 0.04 mm.
+#define LIMIT_CONFIRM_MS 5
+
 // --- LIMITY PROGRAMOWE OSI (po homingu) ---
 // Zakres mechaniczny z YAML minus 3 st. / 2 mm, ale zawsze co najmniej 1 st. / 1 mm
 // przed punktem zadzialania krancowki (inaczej dojazd do limitu = LIMIT_HIT).

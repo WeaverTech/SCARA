@@ -920,10 +920,37 @@ void handleSerial() {
   while (readCommandLine()) processCommand(lineBuffer);
 }
 
+// Potwierdza sygnal z przerwania: true, gdy krancowka jest wcisnieta bez przerwy
+// przez LIMIT_CONFIRM_MS.
+struct LimitFilter {
+  bool pending;
+  unsigned long since;
+
+  bool confirmed(volatile bool& flag, uint8_t pin) {
+    if (flag) {
+      flag = false;  // przed odczytem pinu - nowe zbocze ustawi ja ponownie
+      if (!pending) {
+        pending = true;
+        since = millis();
+      }
+    }
+    if (!pending) return false;
+    if (!limitPressed(pin)) {
+      pending = false;
+      return false;
+    }
+    if (millis() - since < LIMIT_CONFIRM_MS) return false;
+    pending = false;
+    return true;
+  }
+};
+LimitFilter limitFilterJ1 = {}, limitFilterJ2 = {}, limitFilterZ = {};
+
 void checkLimitFlags() {
-  if (limitHitJ1 || limitHitJ2 || limitHitZ) {
-    const bool j1 = limitHitJ1, j2 = limitHitJ2, z = limitHitZ;
-    limitHitJ1 = limitHitJ2 = limitHitZ = false;
+  const bool j1 = limitFilterJ1.confirmed(limitHitJ1, LIMIT_PIN_J1);
+  const bool j2 = limitFilterJ2.confirmed(limitHitJ2, LIMIT_PIN_J2);
+  const bool z = limitFilterZ.confirmed(limitHitZ, LIMIT_PIN_Z);
+  if (j1 || j2 || z) {
     emergencyStop();
     Serial.print(F("ERR LIMIT_HIT osie:"));
     if (j1) Serial.print(F(" J1"));
