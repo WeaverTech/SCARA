@@ -5,12 +5,17 @@ let robotStatus = {};
 let points = [];
 let editorSteps = [];
 let connected = false;
+let serverUp = true;
 
 // ------------------------------------------------------------------ HTTP
 async function api(path, method = "GET", body = null) {
   const opts = { method, headers: { "Content-Type": "application/json" } };
   if (body !== null) opts.body = JSON.stringify(body);
-  const res = await fetch(path, opts);
+  let res;
+  try { res = await fetch(path, opts); }
+  catch (_) {
+    throw new Error("BRAK SERWERA: polecenie nie dotarło do robota. Zatrzymanie tylko wyłącznikiem 24 V.");
+  }
   if (!res.ok) {
     let detail = res.statusText;
     try {
@@ -36,16 +41,25 @@ async function guarded(fn) {
   try { await fn(); }
   catch (e) {
     const msg = e.message || String(e);
-    const long = /PORT_|NO_RESPONSE|zajęty|Serial Monitor/i.test(msg);
+    const long = /PORT_|NO_RESPONSE|BRAK SERWERA|BAD_PROGRAM|krok |zajęty|Serial Monitor/i.test(msg);
     toast(msg, false, long ? 8000 : 3500);
   }
 }
 
 // ------------------------------------------------------------- websocket
 function connectWS() {
-  const ws = new WebSocket(`ws://${location.host}/ws`);
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  ws.onopen = () => {
+    if (serverUp) return;
+    serverUp = true;  // po przerwie stan mogl sie zmienic
+    guarded(async () => { await loadStatus(); await loadPoints(); await loadPrograms(); });
+  };
   ws.onmessage = ev => handleEvent(JSON.parse(ev.data));
-  ws.onclose = () => setTimeout(connectWS, 1500);
+  ws.onclose = () => {
+    serverUp = false;
+    setConnected(false);
+    setTimeout(connectWS, 1500);
+  };
 }
 
 function handleEvent(ev) {
@@ -56,8 +70,7 @@ function handleEvent(ev) {
   } else if (ev.type === "log") {
     logLine(ev.direction, ev.line);
   } else if (ev.type === "connection") {
-    connected = ev.connected;
-    updateConnBadge();
+    setConnected(ev.connected);
     if (!ev.connected && ev.detail) toast(ev.detail);
   } else if (ev.type === "points_changed") {
     loadPoints();
@@ -74,8 +87,31 @@ function handleEvent(ev) {
 }
 
 // ------------------------------------------------------------------- UI
+// Bez polaczenia ostatnia pozycja jest nieaktualna, wiec znika z ekranu.
+function setConnected(value) {
+  connected = value;
+  if (!connected) {
+    robotStatus = {};
+    updateReadouts();
+    VIZ.draw(robotStatus, points);
+  }
+  updateConnBadge();
+}
+
+async function loadStatus() {
+  const st = await api("/api/status");
+  setConnected(st.connected);
+  if (st.connected) {
+    robotStatus = st.robot || {};
+    updateReadouts();
+  }
+  VIZ.draw(robotStatus, points);
+  st.warnings.forEach(w => toast(w, false, 15000));
+}
+
 function updateConnBadge() {
-  $("badge-conn").textContent = connected ? "POŁĄCZONY" : "ROZŁĄCZONY";
+  $("badge-conn").textContent = !serverUp ? "BRAK SERWERA"
+    : connected ? "POŁĄCZONY" : "ROZŁĄCZONY";
   $("badge-conn").className = "badge" + (connected ? " on" : "");
   $("btn-connect").textContent = connected ? "Rozłącz" : "Połącz";
   $("btn-connect").className = connected ? "" : "primary";
@@ -187,13 +223,10 @@ document.querySelectorAll("[data-jog]").forEach(b => b.onclick = () => guarded(a
 }));
 
 document.querySelectorAll("[data-cart]").forEach(b => b.onclick = () => guarded(async () => {
-  if (robotStatus.x === undefined) throw new Error("brak pozycji robota");
   const dx = b.dataset.cart === "x" ? cartStep * parseFloat(b.dataset.dir) : 0;
   const dy = b.dataset.cart === "y" ? cartStep * parseFloat(b.dataset.dir) : 0;
-  await api("/api/move", "POST", {
-    x: robotStatus.x + dx, y: robotStatus.y + dy,
-    elbow_up: $("elbow-up").checked, linear: false,
-  });
+  await api("/api/jog_cartesian", "POST",
+    { dx, dy, straight_elbow_up: $("elbow-up").checked });
 }));
 
 $("btn-home").onclick = () => guarded(async () => {
@@ -423,10 +456,5 @@ $("raw-cmd").addEventListener("keydown", e => {
   await guarded(loadPoints);
   await guarded(loadPrograms);
   $("step-type").onchange();
-  const st = await api("/api/status");
-  connected = st.connected;
-  robotStatus = st.robot || {};
-  updateConnBadge();
-  updateReadouts();
-  VIZ.draw(robotStatus, points);
+  await guarded(loadStatus);
 })();

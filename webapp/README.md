@@ -55,7 +55,7 @@ stronie nie:
 ## Funkcje
 
 - **Jog** osiowy (J1/J2/Z/TOOL, wzgledny - dziala tez przed homingiem)
-  i kartezjanski (XY przez IK), wybor kroku, konfiguracja lokcia up/down.
+  i kartezjanski (XY przez IK, zachowuje biezaca strone lokcia), wybor kroku.
 - **Homing reczny** (praca bez krancowek): dojedz jogiem do pozycji
   krancowych (J1 = -106.5 st., J2 = 0 (ramie wyprostowane), Z = -105 mm) i kliknij "SET HOME" -
   biezaca pozycja staje sie pozycja odniesienia (komenda `SETHOME`,
@@ -67,7 +67,8 @@ stronie nie:
   na wizualizacji; zapis w `data/points.json`.
 - **Programy**: lista krokow (ruch joint/liniowy do punktu, Z, TOOL, gripper,
   czekaj) + liczba powtorzen; Run/Pauza/Wznow/Stop z podswietlaniem kroku;
-  zapis w `data/programs.json`.
+  zapis w `data/programs.json`. Caly program jest sprawdzany przy zapisie (punkty, zakresy)
+  i przed startem (takze kolizje na trasie z biezacej pozycji).
 - **Interpolacja liniowa**: trasa TCP dzielona na segmenty 2 mm, cala trasa
   walidowana przed startem (zasieg, limity stawow, strefa kolizji kolumny).
 - **Wizualizacja 2D** na zywo: ramie, obszar roboczy, strefa wykluczenia,
@@ -75,6 +76,8 @@ stronie nie:
 - **Bezpieczenstwo**: STOP (rampa) i E-STOP (odciecie sterownikow, wymagany
   ponowny HOME) zawsze widoczne, dzialaja od razu takze w trakcie programu, ruchu
   liniowego i homingu; po E-STOP przycisk "Zalacz silniki" pozwala odjechac jogiem; blokada ruchow przed homingiem.
+- **Dostep**: panel przyjmuje zadania tylko z wlasnej strony, otwartej przez `localhost`,
+  adres IP albo nazwe lokalna. Obca strona w tej samej przegladarce nie ruszy robotem.
 - **Konsola**: podglad surowej komunikacji + reczne komendy.
 
 ## Architektura

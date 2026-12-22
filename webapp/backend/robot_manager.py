@@ -24,21 +24,25 @@ from __future__ import annotations
 import time
 from collections import deque
 from threading import Event, Lock, Thread, get_ident
-from typing import Callable, Deque, Dict, Optional
+from typing import Callable, Deque, Dict, Optional, Tuple
 
 from . import kinematics_mm as kin
 from .interpolation import PathError, linear_path
 from .models import Point, Program
+from .program_check import ProgramError, check_program
 from .storage import Storage
 from .transport import open_transport
 
 STATUS_POLL_INTERVAL = 0.1
 DEFAULT_CMD_TIMEOUT = 5.0
 # Najgorszy przypadek (Z 271 mm przy 2 mm/s + J2 + J1) to ok. 4 min.
-HOME_TIMEOUT = 300.0
+# Najwolniejszy przypadek: caly zakres Z przy SPEED 10% trwa ok. 355 s, a pelny
+# homing ok. 300 s. Zerwane polaczenie wykrywa reader, nie te limity.
+HOME_TIMEOUT = 600.0
 STOP_TIMEOUT = 5.0
-MOTION_TIMEOUT = 300.0
+MOTION_TIMEOUT = 600.0
 # Arduino Mega: DTR reset + bootloader zajmuje ~1-2 s zanim pojawi sie READY.
+STRAIGHT_J2_DEG = 0.05  # ponizej tego lokiec nie ma strony (1 krok J2 = 0.03 st.)
 READY_TIMEOUT = 5.0
 PING_TIMEOUT = 3.0
 PING_ATTEMPTS = 3
@@ -130,6 +134,7 @@ class RobotManager:
         self._sequence_thread: Optional[Thread] = None
         self._abort = Event()
         self._run_pause = Event()
+        self._run_points: Dict[str, Point] = {}  # punkty sprawdzone przy starcie
         self._motion_error: Optional[str] = None  # LIMIT_HIT / ESTOP / rozlaczenie
 
     # ------------------------------------------------------------ zdarzenia
@@ -561,6 +566,19 @@ class RobotManager:
             self.wait_done()
         return joints
 
+    def jog_cartesian(self, dx: float, dy: float,
+                      straight_elbow_up: bool = True) -> Dict[str, float]:
+        """Przesuniecie TCP o (dx, dy) bez zmiany strony lokcia.
+
+        Zmiana strony przy malym kroku to duzy, niespodziewany ruch obu ramion.
+        straight_elbow_up liczy sie tylko przy wyprostowanym lokciu (J2 = 0).
+        """
+        now = self._parse_status(self.command("STATUS"))
+        if "x" not in now:
+            raise RobotError("NO_STATUS", "brak aktualnej pozycji robota")
+        elbow_up = straight_elbow_up if abs(now["j2"]) < STRAIGHT_J2_DEG else now["j2"] > 0
+        return self.move_joint(now["x"] + dx, now["y"] + dy, elbow_up=elbow_up)
+
     def move_linear(self, x: float, y: float, z: Optional[float] = None,
                     tool: Optional[float] = None, elbow_up: bool = True) -> None:
         """Ruch liniowy TCP, blokujacy. Przerwany przez STOP konczy sie bez bledu."""
@@ -639,7 +657,17 @@ class RobotManager:
             self._status = status
         if not status.get("homed"):
             raise RobotError("NOT_HOMED", "wykonaj HOME przed startem programu")
+        if status.get("state") != "IDLE":
+            raise RobotError("BUSY", "ruch w toku - poczekaj na jego koniec")
+        self._run_points = self.check_program(program, (status["j1"], status["j2"]))
         self._start_sequence("program", lambda: self._run_steps(program))
+
+    def check_program(self, program: Program,
+                      start: Optional[Tuple[float, float]] = None) -> Dict[str, Point]:
+        try:
+            return check_program(program, self._storage.get_point, start)
+        except ProgramError as exc:
+            raise RobotError(exc.code, exc.message)
 
     def pause_program(self) -> None:
         if self.program_running:
@@ -675,21 +703,13 @@ class RobotManager:
         except Exception as exc:  # takze utrata portu - GUI musi sie dowiedziec
             emit("error", str(exc))
 
-    def _resolve_point(self, name: Optional[str]) -> Point:
-        if not name:
-            raise RobotError("BAD_PROGRAM", "krok ruchu bez nazwy punktu")
-        point = self._storage.get_point(name)
-        if point is None:
-            raise RobotError("NO_POINT", f"punkt '{name}' nie istnieje")
-        return point
-
     def _execute_step(self, step) -> None:
         if step.type == "move_joint":
-            p = self._resolve_point(step.point)
+            p = self._run_points[step.point]
             self.move_joint(p.x, p.y, z=p.z, tool=p.tool,
                             elbow_up=p.elbow_up, wait=True)
         elif step.type == "move_linear":
-            p = self._resolve_point(step.point)
+            p = self._run_points[step.point]
             self.move_linear(p.x, p.y, z=p.z, tool=p.tool, elbow_up=p.elbow_up)
         elif step.type == "move_z":
             if step.value is None:

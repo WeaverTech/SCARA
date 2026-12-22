@@ -3,6 +3,7 @@
 // J1/J2/Z = poczatkowa pozycja FIZYCZNA (konwencja firmware: J2 dodatnie = CCW).
 // Prefiks "@OS=wartosc " wysyla komende dopiero, gdy os fizycznie minie te
 // wartosc w trakcie poprzedniej komendy, np. "@Z=-50 ESTOP".
+// "@Z=-50 !J1" to zamiast komendy krotki impuls na krancowce J1 (samo przerwanie).
 // Linie "#..." to zdarzenia modelu, reszta to odpowiedzi firmware.
 // Geometria modelu maszyny przychodzi z YAML przez argumenty -D (test_firmware.py),
 // a nie z config.h - inaczej test sprawdzalby stale nimi samymi.
@@ -24,6 +25,11 @@ static std::deque<Trigger> triggers;
 static void (*isr[64])() = {};
 static const char* NAMES[] = {"J1", "J2", "Z", "TOOL"};
 
+// Czas modelu: jeden loop() = 0.25 ms (os z 4000 krokow/s robi 1 krok na loop).
+static unsigned long loops = 0;
+unsigned long millis() { return loops / 4; }
+static void tick() { loop(); ++loops; }
+
 static int axisOf(uint8_t pin) {
   return pin == PIN_J1_STEP ? 0 : pin == PIN_J2_STEP ? 1 : pin == PIN_Z_STEP ? 2 : 3;
 }
@@ -35,8 +41,12 @@ int SerialStub::available() {
     const Trigger& t = triggers.front();
     if ((phys[t.axis] > t.value) != t.above) {
       printf("#SENT %s J1=%.2f J2=%.2f Z=%.2f\n", t.cmd.c_str(), phys[0], phys[1], phys[2]);
-      for (char c : t.cmd) rx.push_back(c);
-      rx.push_back('\n');
+      if (t.cmd[0] == '!') {
+        isr[t.cmd == "!J1" ? LIMIT_PIN_J1 : t.cmd == "!J2" ? LIMIT_PIN_J2 : LIMIT_PIN_Z]();
+      } else {
+        for (char c : t.cmd) rx.push_back(c);
+        rx.push_back('\n');
+      }
       triggers.pop_front();
       if (!triggers.empty()) triggers.front().above = phys[triggers.front().axis] > triggers.front().value;
     }
@@ -125,8 +135,8 @@ int main(int argc, char** argv) {
     printf("> %s\n", cmd.c_str());
     for (char c : cmd) Serial.rx.push_back(c);
     Serial.rx.push_back('\n');
-    do loop(); while (anyAxisMoving());
-    loop();
+    do tick(); while (anyAxisMoving());
+    for (int i = 0; i < 40; ++i) tick();  // 10 ms - potwierdzenie krancowki
     triggers.clear();
     printf("#POS J1=%.2f J2=%.2f Z=%.2f STEPS=%ld,%ld,%ld,%ld\n", phys[0], phys[1],
            phys[2], steps[0], steps[1], steps[2], steps[3]);

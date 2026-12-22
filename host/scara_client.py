@@ -25,6 +25,10 @@ from typing import Dict, Optional
 import serial
 
 
+# Caly zakres Z przy SPEED 10% trwa ok. 355 s, pelny homing ok. 300 s.
+MOTION_TIMEOUT = 600.0
+
+
 class ScaraError(RuntimeError):
     """Blad zgloszony przez firmware (linia 'ERR KOD opis')."""
 
@@ -114,7 +118,7 @@ class ScaraClient:
                 raise self._parse_error(line)
         raise TimeoutError(f"brak odpowiedzi na komende: {cmd!r}")
 
-    def wait_done(self, timeout: float = 120.0) -> None:
+    def wait_done(self, timeout: float = MOTION_TIMEOUT) -> None:
         """Czeka na asynchroniczna linie DONE (koniec ruchu)."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
@@ -156,7 +160,7 @@ class ScaraClient:
             tool=float(fields["TOOL"]),
         )
 
-    def home(self, axis: Optional[str] = None, timeout: float = 300.0) -> None:
+    def home(self, axis: Optional[str] = None, timeout: float = MOTION_TIMEOUT) -> None:
         """Homing wszystkich osi (Z -> J2 -> J2 na 0 -> J1) albo jednej ('J1'|'J2'|'Z')."""
         cmd = "HOME" if axis is None else f"HOME {axis.upper()}"
         self._command(cmd, move_timeout=timeout)
@@ -169,7 +173,7 @@ class ScaraClient:
         tool: Optional[float] = None,
         elbow_up: bool = True,
         wait: bool = True,
-        timeout: float = 120.0,
+        timeout: float = MOTION_TIMEOUT,
     ) -> Dict[str, float]:
         """Ruch IK do punktu (mm, stopnie). Zwraca rozwiazane katy J1/J2."""
         cmd = f"MOVE X{x:.3f} Y{y:.3f}"
@@ -188,14 +192,14 @@ class ScaraClient:
         return joints
 
     def jog(self, axis: str, value: float, wait: bool = True,
-            timeout: float = 120.0) -> None:
+            timeout: float = MOTION_TIMEOUT) -> None:
         """Ruch pojedynczej osi: J1/J2/TOOL w stopniach, Z w mm."""
         self._start_motion(f"JOG {axis.upper()} {value:.3f}")
         if wait:
             self.wait_done(timeout=timeout)
 
     def jog_relative(self, axis: str, delta: float, wait: bool = True,
-                     timeout: float = 120.0) -> None:
+                     timeout: float = MOTION_TIMEOUT) -> None:
         """Jog wzgledny - dziala takze przed homingiem (homing reczny)."""
         self._start_motion(f"JOGR {axis.upper()} {delta:.3f}")
         if wait:
