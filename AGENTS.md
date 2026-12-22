@@ -15,6 +15,10 @@ Nie rób tego:
 
 Nową pracę commituj na gałęzi od **aktualnego `main`** i otwieraj PR do `main`.
 
+## Geometria nowej mechaniki
+
+Dane mechaniczne robota w wersji z modelu Fusion `SCARA_FRAME_V3` są w [`config/geometria_robota.yaml`](config/geometria_robota.yaml); zasady w [`docs/GEOMETRIA.md`](docs/GEOMETRIA.md). Ten plik aktualizuje czat projektowy. Agent od software przenosi wartości do kodu i zadaje pytania w [`docs/pytania_geometria.md`](docs/pytania_geometria.md). Gdzie YAML i sekcja niżej się różnią, dla nowej mechaniki obowiązuje YAML.
+
 ## Zanim zmienisz liczby
 
 Przeczytaj [`docs/STATUS.md`](docs/STATUS.md). Świadomie zostały dwie niespójności i nie wolno ich „naprawić” przez skopiowanie jednej wartości do drugiej:

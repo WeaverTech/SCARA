@@ -1,0 +1,115 @@
+# Geometria robota SCARA - jedyne zrodlo danych mechanicznych dla oprogramowania.
+#
+# Utrzymuje: Claude w czacie projektowym (model Fusion "SCARA_FRAME_V3").
+# Czyta: firmware (src/main/config.h), sim/, webapp/, ros2/.
+# Zasady: docs/GEOMETRIA.md. Pytania do mechaniki: docs/pytania_geometria.md.
+#
+# Pole "zrodlo" przy kazdej wartosci:
+#   model     - odczyt z modelu Fusion (niezmierzone na robocie)
+#   obliczenie- policzone z innych wartosci w tym pliku
+#   firmware  - przepisane z obecnego config.h, niepotwierdzone w modelu
+#   pomiar    - zmierzone na zbudowanym robocie (na razie brak)
+#
+# Jednostki: mm, stopnie. Katy wg konwencji opisanej w sekcji "uklad".
+
+wersja: 1
+data: 2026-12-22
+model_fusion: {plik: SCARA_FRAME_V3, wersja: 14}
+stan: zaprojektowany, niezbudowany (ramie J1-J3 wydrukowane wczesniej; wozek Z v14 do druku)
+
+uklad:
+  opis: >
+    Uklad modelu: os X od kolumny Z w strone ramienia, Z do gory.
+    Poczatek ukladu kinematyki planarnej = os barku J1.
+  kat_dodatni_J1: przeciwnie do ruchu wskazowek zegara patrzac z gory (matematycznie)
+  kat_dodatni_J2_w_modelu: ZGODNIE z ruchem wskazowek zegara patrzac z gory (os zlacza -Z)
+  uwaga: >
+    J2 w modelu ma odwrocony znak wzgledem J1. Firmware liczy FK jako t1+t2,
+    wiec przy przenoszeniu katow J2 z modelu do kodu trzeba zmienic znak
+    (do potwierdzenia na robocie: docs/pytania_geometria.md, P1).
+  pozycje_w_modelu_mm:                 # wspolrzedne globalne modelu, informacyjnie
+    os_J1: [151.0, -72.5]
+    os_J2: [290.93, -72.5]
+    os_J3: [430.93, -72.5]
+    sruba_Z_T8: [3.0, -72.5]
+    walki_przednie: [[40.0, -18.0], [40.0, -127.0]]
+    walek_tylny: [-19.0, -72.5]
+  wysokosc_kolnierza_J1_nad_baza_w_pozycji_0_mm: null   # do odczytu, jesli potrzebne
+
+ramie:
+  L1_mm: {wartosc: 139.93, zrodlo: model, uwaga: "firmware 139.928 - zgodne w granicach 0.01 mm"}
+  L2_mm: {wartosc: 140.00, zrodlo: model, uwaga: "os J2 -> os J3 w modelu 140.00"}
+  os_J1_do_sruby_Z_mm: {wartosc: 148.0, zrodlo: model}
+  os_J1_do_walkow_przednich_mm: {wartosc: 111.0, zrodlo: model}
+  promien_obudowy_przekladni_J1_mm: {wartosc: 80.0, zrodlo: model, uwaga: "przekladnia cykloidalna 160 mm"}
+
+naped:
+  silnik: {typ: NEMA17, kroki_na_obrot: 200}
+  mikrokrok: {wartosc: 16, zrodlo: firmware}
+  J1:
+    typ: przekladnia cykloidalna
+    przelozenie: {wartosc: 20.0, zrodlo: firmware, uwaga: "liczba rolek/krzywki niesprawdzona w modelu - P2"}
+  J2:
+    typ: pasek GT2 6 mm, zamkniety 200 mm
+    kolo_silnika_z: 16
+    kolo_osi_z: 60
+    przelozenie: {wartosc: 3.75, zrodlo: obliczenie}
+    kroki_na_stopien: {wartosc: 33.3333, zrodlo: obliczenie, wzor: "200*16*3.75/360"}
+    uwaga: "firmware ma 14:1 (stara przekladnia cykloidalna) - nieaktualne dla tej mechaniki"
+  J3:
+    typ: pasek GT2 6 mm, zamkniety 200 mm
+    kolo_silnika_z: 16
+    kolo_osi_z: 60
+    przelozenie: {wartosc: 3.75, zrodlo: obliczenie}
+    kroki_na_stopien: {wartosc: 33.3333, zrodlo: obliczenie}
+    uwaga: "firmware ma TOOL_BELT_RATIO 1.0 - nieaktualne"
+  Z:
+    typ: sruba trapezowa T8x8 (skok 8 mm), nakretka T8 z kasowaniem luzu
+    kroki_na_mm: {wartosc: 400.0, zrodlo: obliczenie, wzor: "200*16/8"}
+    uwaga: "zgodne z firmware"
+
+zakresy:                               # zakresy zlaczy w modelu (mechaniczne, bez zapasu)
+  J1_deg: {min: -108.5, max: 110.0, zrodlo: model}
+  J2_deg_konwencja_modelu: {min: -120.0, max: 117.0, zrodlo: model}
+  J3_deg: {min: -180.0, max: 180.0, zrodlo: model}
+  Z_mm_wzgledem_pozycji_0_modelu: {min: -107.0, max: 164.0, zrodlo: model, skok_mm: 271.0}
+  uwaga: >
+    Firmware ma J1 +-125, J2 +-145, Z 0..150 - te limity sa szersze niz mechanika
+    i musza zostac zawezone. Zalecany zapas programowy: 2-3 stopnie / 2 mm od twardego oporu.
+
+krancowki:                             # Ender-3, punkt zadzialania wg modelu
+  Z: {kontakt_mm: -105.0, twardy_opor_mm: -109.0, kierunek_bazowania: -1, zrodlo: model}
+  J1: {kontakt_deg: -106.5, twardy_opor_deg: -110.7, kierunek_bazowania: -1, zrodlo: model}
+  J2: {kontakt_deg_konwencja_modelu: 115.0, twardy_opor_deg: 120.3, zrodlo: model,
+       uwaga: "znak wzgledem firmware niepotwierdzony - P1"}
+  efektor_J3: brak krancowki
+
+kolizje:
+  - opis: czlon 2 uderza w wozek Z, gdy bark jest mocno skrecony
+    zrodlo: model (sprawdzane co 1 deg, prog 1 mm3)
+    tabela_J1_deg_do_pierwszego_kontaktu_J2_konwencja_modelu:
+      "0":    brak w calym zakresie
+      "+-30": brak
+      "+-60": brak
+      "+90":  -108
+      "-90":  +108
+      "+108": -95
+      "-108": +95
+    regula: >
+      Dla |J1| > 85 deg ogranicz J2 w kierunku wozka do 90 deg (z zapasem).
+      Interpolowac liniowo miedzy wierszami tabeli albo przyjac prog 85 deg.
+
+bazowanie:
+  kolejnosc: [Z, J2, J2_na_0, J1]
+  powod: >
+    Obecna kolejnosc w firmware (Z, J1, J2) jest niebezpieczna: J1 przy krancowce
+    (-106.5) daje strefe, w ktorej J2 przy szukaniu krancowki uderzy w wozek.
+    Najpierw J2 do krancowki i z powrotem na 0, potem J1.
+
+do_zmiany_w_firmware:                  # lista dla agenta piszacego software
+  - STEPS_PER_DEG_J2 = 33.3333 (pasek 60/16), nie 124.4444
+  - STEPS_PER_DEG_TOOL / TOOL_BELT_RATIO = 3.75
+  - limity J1/J2/Z wg sekcji zakresy (z zapasem)
+  - kolejnosc i pozycje bazowania wg sekcji krancowki i bazowanie
+  - strefa kolizji J1-J2 wg sekcji kolizje
+  - Z_AXIS_OFFSET_MM / Z_COL_EXCLUSION_R przeliczyc z ramie.os_J1_do_* (P3)
