@@ -446,7 +446,7 @@ def test_no_motion_with_disabled_drivers(firmware):
 @pytest.mark.parametrize("stop", ["STOP", "ESTOP"])
 def test_home_refused_after_interrupted_j1_homing(firmware, stop):
     """Bark zatrzymany w drodze do krancowki: kolejny HOME nie moze ruszyc J2."""
-    out = run(firmware, ["HOME", f"@J1=-95 {stop}", "HOME", "ENABLE", "JOGR J1 55", "HOME"])
+    out = run(firmware, ["HOME", f"@J1=-95 {stop}", "HOME", "ENABLE", "JOGR J1 62", "HOME"])
     assert "#COLLISION" not in out
     r = all_replies(out)
     assert r[2].startswith("ERR HOMING_FAIL J1 zbyt skrecone")
