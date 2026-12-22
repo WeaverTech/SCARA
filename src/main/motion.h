@@ -185,8 +185,7 @@ class Motion {
     }
   }
 
-  // Odstep po nastepnym kroku. Wolane z wlaczonymi przerwaniami, bo dzielenie
-  // 32-bitowe trwa dziesiatki us i opoznialoby serwo oraz port szeregowy.
+  // Odstep po nastepnym kroku (dzielenie 32-bitowe, dziesiatki us).
   void planNext() {
     if (!running_) return;
     uint32_t left, minimum;
@@ -210,21 +209,20 @@ class Motion {
   uint32_t intervalTicks() const { return pendingTicks_; }  // testy na PC
 
 #ifdef ARDUINO_ARCH_AVR
+  // Maskowane jest tylko to przerwanie. Pozostale (serwo, port szeregowy,
+  // krancowki) nie dotykaja stanu ruchu, wiec dzialaja caly czas; inaczej
+  // impuls serwa wydluzalby sie i szczeki by drgaly.
   void onTimer() {
-    if (pendingTicks_ > 0) {  // odstep dluzszy niz zakres licznika 16-bitowego
-      armChunk();
-      return;
-    }
-    step();
-    if (!running_) {
-      TIMSK1 &= ~_BV(OCIE1B);
-      return;
-    }
-    TIMSK1 &= ~_BV(OCIE1B);  // to samo przerwanie nie moze sie zagniezdzic
+    TIMSK1 &= ~_BV(OCIE1B);
     sei();
-    planNext();
+    if (pendingTicks_ > 0) {  // odstep dluzszy niz zakres licznika 16-bitowego
+      MOTION_ATOMIC { armChunk(); }
+    } else {
+      step();
+      planNext();
+    }
     cli();
-    TIMSK1 |= _BV(OCIE1B);
+    if (running_) TIMSK1 |= _BV(OCIE1B);
   }
 #endif
 
