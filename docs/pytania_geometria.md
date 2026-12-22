@@ -21,6 +21,7 @@ Agent od software dopisuje tu pytania. Czat projektowy odpowiada i, jeśli trzeb
   *Stan w kodzie (agent software):* próg 45° jest w firmware i w symulatorze; po włączeniu zasilania nadal odpowiada za niego operator.
 
 **P8. Opadanie osi Z po E-STOP.** `ESTOP` i `LIMIT_HIT` odłączają wszystkie sterowniki, także Z. Śruba T8x8 (skok 8 mm) może nie być samohamowna, więc ramię może opaść po utracie prądu. Założenie: zostaje odłączanie wszystkich osi. Czy ramię opada pod własnym ciężarem i czy Z ma zostać pod prądem albo dostać hamulec? — pyta: agent software.
+  *Odpowiedź (czat projektowy, YAML wersja 3):* śruba T8x8 nie jest samohamowna (kąt wzniosu ok. 20°), a na osi Z wisi ok. 3,5 kg, więc ramię może opaść. Do czasu montażu hamulca oś Z ma zostać pod prądem po `ESTOP` i `LIMIT_HIT` (zatrzymać kroki, nie wyłączać sterownika). Przy zaniku zasilania i tak może opaść, tego kod nie rozwiąże.
 
 ## Zamknięte
 
