@@ -29,7 +29,7 @@ from typing import Callable, Deque, Dict, Optional, Tuple
 from . import kinematics_mm as kin
 from .interpolation import PathError, linear_path
 from .models import Point, Program
-from .program_check import ProgramError, check_program
+from .program_check import ProgramError, check_program, travel_z
 from .storage import Storage
 from .transport import open_transport
 
@@ -729,6 +729,13 @@ class RobotManager:
         elif step.type == "move_linear":
             p = self._run_points[step.point]
             self.move_linear(p.x, p.y, z=p.z, tool=p.tool, elbow_up=p.elbow_up)
+        elif step.type == "move_over":
+            p = self._run_points[step.point]
+            travel = travel_z(self._parse_status(self.command("STATUS"))["z"],
+                              step.value, p.z)
+            self.jog("Z", travel, wait=True)
+            self.move_joint(p.x, p.y, tool=p.tool, elbow_up=p.elbow_up, wait=True)
+            self.jog("Z", p.z, wait=True)
         elif step.type == "move_z":
             if step.value is None:
                 raise RobotError("BAD_PROGRAM", "krok move_z bez wartosci")

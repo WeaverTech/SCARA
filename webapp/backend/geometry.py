@@ -69,7 +69,8 @@ class Geometry:
     # Widok 3D: katalog siatek wzgledem repo, czesci, wysokosc koncowki przy Z = 0
     model_dir: str
     model_parts: Tuple[str, ...]
-    tip_z_mm: float
+    tip_z_mm: float         # kolnierz J3 (bez chwytaka)
+    tool_tcp_z_mm: float    # koniec palcow chwytaka
 
     def steps_per_deg(self, ratio: float) -> float:
         return self.motor_steps * self.microsteps * ratio / 360.0
@@ -222,6 +223,7 @@ def load(path: Optional[Path] = None) -> Geometry:
         tool_low_y_max=float(low["zakaz_TCP"]["y_abs_max"]),
         tool_homing_z=0.0,  # krok "Z_na_0" w narzedzie.bazowanie.kolejnosc
         tool_cable_max=float(cable["J3"]),
+        tool_tcp_z_mm=float(tool["TCP_z_modelu_przy_Z0_mm"]),
         jaw_max_spread=2 * float(tool["szczeka_X_mm"]["max"]),
         jaw_mm_per_deg=float(tool["serwo"]["mm_na_stopien"]),
         model_dir=str(data["model_3d"]["katalog"]),

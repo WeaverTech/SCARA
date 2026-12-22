@@ -67,12 +67,12 @@ stronie nie:
   panel sprawdza wtedy punkty i programy z tymi samymi limitami.
 - **Pamiec punktow**: Teach z biezacej pozycji, Go/Go-liniowy, punkty widoczne
   na wizualizacji; zapis w `data/points.json`.
-- **Programy**: lista krokow (ruch joint/liniowy do punktu, Z, TOOL, gripper,
+- **Programy**: lista krokow (ruch joint/liniowy do punktu, dojazd z gory na zadanej wysokosci, Z, TOOL, gripper,
   czekaj) + liczba powtorzen; Run/Pauza/Wznow/Stop z podswietlaniem kroku;
   zapis w `data/programs.json`. Caly program jest sprawdzany przy zapisie (punkty, zakresy)
   i przed startem (takze kolizje na trasie z biezacej pozycji).
-- **Interpolacja liniowa**: trasa TCP dzielona na segmenty 2 mm, cala trasa
-  walidowana przed startem (zasieg, limity stawow, strefa kolizji kolumny).
+- **Interpolacja liniowa**: cala trasa sprawdzana co 2 mm przed startem (zasieg, limity
+  stawow, strefy kolizji) i dzielona na mozliwie dlugie segmenty, z odchylka toru do 0.2 mm.
 - **Widok 3D** (Three.js z `frontend/vendor/three`, dziala bez internetu): siatki z
   `cad/v3/glb` przez backend, slad koncowki, zapisane punkty, obrot i przyblizanie
   mysza, reset kamery. Klatka powstaje tylko przy zmianie. Bez bazowania robot jest

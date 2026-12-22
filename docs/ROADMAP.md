@@ -9,7 +9,7 @@ Zasady z [`STATUS.md`](STATUS.md) obowiązują dalej: geometria zmienia się tyl
 | 1 | Test spójności stałych — **zrobione** (`tests/firmware`, `sim/test_kinematics.py`) | nie | `sim/`, `webapp/backend/`, `src/main/config.h` |
 | 2 | Parser protokołu firmware testowany na PC | nie | `src/main/`, nowy katalog testów |
 | 3 | Kalibracja L1/L2 z pomiarów | pomiary | `sim/`, nowy skrypt |
-| 4 | Profile prędkości w ruchu liniowym | nie | `webapp/backend/interpolation.py` |
+| 4 | Profile prędkości w ruchu liniowym — **częściowo** (osie razem, dłuższe segmenty) | nie | `webapp/backend/interpolation.py` |
 | 5 | Import G-code / SVG w panelu | nie | `webapp/` |
 | 6 | Wizualizacja 3D w panelu — **zrobione** (`webapp/frontend/view3d.mjs`) | nie | `webapp/frontend/`, `sim/scara.urdf` |
 | 7 | Siatki STL w URDF | nie | `sim/meshes/`, `cad/v1/` |
@@ -31,7 +31,7 @@ Skrypt: robot jedzie do N zadanych kątów, użytkownik mierzy pozycję końców
 
 ## 4. Profile prędkości w ruchu liniowym
 
-Teraz trasa liniowa to segmenty 2 mm wysyłane po kolei. Dodać profil trapezowy (opcjonalnie S-curve) po długości trasy, tak żeby TCP miał stałą prędkość na prostej i łagodne rozpędzanie, z limitem prędkości stawów przy osobliwości (wyprostowany łokieć).
+Trasa liniowa to segmenty łączone do odchyłki 0,2 mm, a osie jadą wspólnie, ale robot nadal staje po każdym segmencie. Zostało: kolejka ruchów w firmware i profil trapezowy (opcjonalnie S-curve) po długości trasy, tak żeby TCP miał stałą prędkość na prostej i łagodne rozpędzanie, z limitem prędkości stawów przy osobliwości (wyprostowany łokieć).
 
 ## 5. Import G-code / SVG w panelu
 

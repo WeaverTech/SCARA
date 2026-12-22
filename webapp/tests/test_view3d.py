@@ -34,7 +34,10 @@ def rig():
     if node is None:
         assert not os.environ.get("CI"), "w CI ten test musi sie wykonac"
         pytest.skip("brak Node.js")
-    poses = [dict(zip(("j1", "j2", "z", "tool"), p)) for p in POSES]
+    return solve(node, [dict(zip(("j1", "j2", "z", "tool"), p)) for p in POSES])
+
+
+def solve(node, poses):
     res = subprocess.run([node, str(HERE / "rig_positions.mjs")],
                          input=json.dumps({"geometry": main.api_geometry(), "poses": poses}),
                          capture_output=True, text=True, timeout=60)
@@ -54,6 +57,22 @@ def test_j3_axis_matches_kinematics(rig):
         assert [v * 1000 for v in got["elbow"]] == pytest.approx(elbow, abs=1e-3)
         phi = math.radians(j1 + j2 + tool)
         assert got["dir"] == pytest.approx([math.cos(phi), math.sin(phi)], abs=1e-6)
+
+
+def test_gripper_follows_j3(rig):
+    """Korpus na kolnierzu J3, szczeki o polowe rozstawu, koncowka na koncu palcow."""
+    out = solve(shutil.which("node"), [
+        dict(zip(("j1", "j2", "z", "tool"), p), gripper=True, jaw=30) for p in POSES])
+    for (j1, j2, z, tool), got in zip(POSES, out):
+        x, y = kin.forward(j1, j2)
+        assert [v * 1000 for v in got["body"]] == pytest.approx(
+            [x, y, z + GEOMETRY.tip_z_mm], abs=1e-3)
+        assert [v * 1000 for v in got["tip"]] == pytest.approx(
+            [x, y, z + GEOMETRY.tool_tcp_z_mm], abs=1e-3)
+        side = math.radians(j1 + j2 + tool + 90)   # szczeki wzdluz Y robota przy J3 = 0
+        for jaw, s in (("jawA", 15), ("jawB", -15)):
+            assert [v * 1000 for v in got[jaw]] == pytest.approx(
+                [x + s * math.cos(side), y + s * math.sin(side), z + GEOMETRY.tip_z_mm], abs=1e-3)
 
 
 def test_z_axis_points_up_on_screen(rig):
@@ -87,6 +106,12 @@ def test_meshes_served_from_cad(rig):
         lo, hi = glb_bounds(r.content)
         assert [lo, hi] == [pytest.approx(v, abs=2e-4)
                             for v in model["czesci"][part]["gabaryt_m"]]
+    assert set(main.GRIPPER_PARTS) == set(model["narzedzie"])
+    for part in main.GRIPPER_PARTS:
+        r = client.get(f"/api/model3d/{part}.glb")
+        assert r.status_code == 200
+        assert [*glb_bounds(r.content)] == [pytest.approx(v, abs=2e-4)
+                                            for v in model["narzedzie"][part]["gabaryt_m"]]
     # Poczatek ukladu j3 lezy na osi J3, a koncowka na spodzie kola.
     lo, hi = glb_bounds(client.get("/api/model3d/j3.glb").content)
     assert [lo[0] + hi[0], lo[1] + hi[1]] == pytest.approx([0, 0], abs=5e-4)

@@ -39,7 +39,7 @@ Kąty w konwencji firmware: J1 i J2 dodatnie przeciwnie do ruchu wskazówek zega
 | Piny krok/kierunek/enable | Z 22/23/24, J1 26/27/28, J2 30/31/32, TOOL 34/35/36 | bez zmian, schemat: `docs/WIRING.md` |
 | Wersja firmware | `SCARA-FW 2.4` | doszły `JAW`, `TWIST` i `GRIPPER=` w odpowiedziach |
 
-Ruch, który wszedłby w strefę kolizji, jest odrzucany w całości z `ERR EXCLUSION_ZONE`. Osie nie są zsynchronizowane, więc firmware sprawdza najgorszą kombinację kątów między startem a celem. Część bezpiecznych ruchów trzeba przez to rozbić na dwa, np. po homingu (J1 = −102°) najpierw odjechać barkiem.
+Ruch, który wszedłby w strefę kolizji, jest odrzucany w całości z `ERR EXCLUSION_ZONE`. Osie ruszają i kończą razem, ale firmware z ostrożności i tak sprawdza najgorszą kombinację kątów między startem a celem (np. gdy silnik zgubi kroki). Część bezpiecznych ruchów trzeba przez to rozbić na dwa, np. po homingu (J1 = −102°) najpierw odjechać barkiem.
 
 **Chwytak A nie jest jeszcze wydrukowany**, więc `GRIPPER_MOUNTED` w `config.h` ma wartość 0. Po założeniu ustaw 1 i wgraj firmware, zanim ruszysz robotem. Zmienia to:
 

@@ -121,3 +121,35 @@ def test_linear_path_over_base():
     assert exc.value.code == "EXCLUSION_ZONE"
     path["z0"] = 0
     linear_path(x0, y0, x1, y1, tool=True, **path)
+
+
+def test_move_over_travels_high(panel):
+    """Krok "z gory": w poziomie robot jedzie tylko na wysokosci przejazdu."""
+    _, mgr, storage, _ = panel
+    for p in (point("a", 5, 0, z=-3), point("b", -5, 0, z=-2)):
+        storage.save_point(p)
+    sent = []
+    write = mgr._transport.write_line
+    mgr._transport.write_line = lambda line: (sent.append(line), write(line))
+    steps = [Step(type="move_over", point="a", value=2), Step(type="move_over", point="b", value=-3)]
+    mgr.run_program(Program(name="p", steps=steps))
+    deadline = time.monotonic() + 15
+    while mgr.program_running and time.monotonic() < deadline:
+        time.sleep(0.02)
+    moves = [s for s in sent if s.startswith(("JOG", "MOVE"))]
+    assert [m for m in moves if m.startswith("JOG")] == [
+        "JOG Z 2.000", "JOG Z -3.000", "JOG Z -2.000", "JOG Z -2.000"]   # nigdy ponizej celu
+    assert not any(" Z" in m for m in moves if m.startswith("MOVE"))
+
+
+def test_move_over_checked_before_start(panel):
+    _, mgr, storage, tool = panel
+    storage.save_point(point("zlozony", 30, 110, z=0))
+    over = lambda **kw: Step(type="move_over", point="zlozony", **kw)  # noqa: E731
+    check = lambda step, z: code(lambda: mgr.check_program(  # noqa: E731
+        Program(name="p", steps=[step]), (30, 0), start_z=z))
+    assert check(over(value=0), -100) is None      # najpierw w gore, wiec bezpiecznie
+    assert check(over(), -100) == "BAD_PROGRAM"
+    assert check(over(value=500), 0) == "BAD_PROGRAM"
+    storage.save_point(point("zlozony", 30, 110, z=-95))
+    assert check(over(value=0), 0) == ("EXCLUSION_ZONE" if tool else None)

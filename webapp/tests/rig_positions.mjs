@@ -10,6 +10,8 @@ const rig = createRig(THREE, geometry);
 const v = new THREE.Vector3();
 console.log(JSON.stringify(poses.map(pose => {
   rig.setPose(pose);
+  rig.setGripper(Boolean(pose.gripper));
+  rig.setJaw(pose.jaw || 0);
   rig.root.updateMatrixWorld(true);
   const local = p => rig.root.worldToLocal(p).toArray();
   const j3 = local(rig.parts.j3.getWorldPosition(v));
@@ -19,6 +21,9 @@ console.log(JSON.stringify(poses.map(pose => {
     j3, world,
     tip: local(rig.tip.getWorldPosition(v)),
     elbow: local(rig.parts.czlon2.getWorldPosition(v)),
+    body: local(rig.gripper.chwytak_korpus.getWorldPosition(v)),
+    jawA: local(rig.gripper.chwytak_szczeka_a.getWorldPosition(v)),
+    jawB: local(rig.gripper.chwytak_szczeka_b.getWorldPosition(v)),
     dir: [ahead[0] - j3[0], ahead[1] - j3[1]],
   };
 })));

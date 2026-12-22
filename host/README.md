@@ -23,7 +23,7 @@ Po resecie kontroler wysyla `READY SCARA-FW 2.4` (tresc z `FW_VERSION` w `config
 | `HOME [J1\|J2\|Z]` | `OK` / `ERR HOMING_FAIL ...` | homing na krancowkach (bez argumentu: Z, J2, J2 na 0, J1; `HOME J1` wymaga wczesniej `HOME J2`) |
 | `SETHOME [J1\|J2\|Z\|TOOL] [wart]` | `OK` | homing reczny: J1 i Z = krancowki z config.h, J2 = 0 (wyprostowane); `SETHOME J2` = krancowka J2; albo podana wartosc |
 | `JOGR J1\|J2\|Z\|TOOL <delta>` | `OK` + pozniej `DONE` | jog wzgledny; dziala tez przed homingiem (bez limitow!) |
-| `MOVE X<mm> Y<mm> [Z<mm>] [T<deg>] [E0\|E1]` | `OK J1=.. J2=..` + pozniej `DONE` | ruch IK (E1 = lokiec "up") |
+| `MOVE X<mm> Y<mm> [Z<mm>] [T<deg>] [E0\|E1]` | `OK J1=.. J2=..` + pozniej `DONE` | ruch IK (E1 = lokiec "up"); wszystkie osie ruszaja i koncza razem |
 | `JOG J1\|J2\|Z\|TOOL <wartosc>` | `OK` + pozniej `DONE` | ruch pojedynczej osi |
 | `IK X<mm> Y<mm> [E0\|E1]` | `OK J1=.. J2=.. REACHABLE=0\|1` | samo IK, bez ruchu |
 | `SPEED <10-100>` | `OK` | globalny procent predkosci osi |

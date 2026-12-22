@@ -49,7 +49,7 @@ async function build(renderer, container, geometry, onLost) {
   const materials = new Set();
   // Kolory w GLB z cad/v3 sa zapisane jako RGB/255 (sRGB), a glTF kaze je czytac
   // jako liniowe - bez przeliczenia model jest wyprany wzgledem podglad.png.
-  await Promise.all(Object.entries(rig.parts).map(async ([name, group]) => {
+  const loadParts = parts => Promise.all(Object.entries(parts).map(async ([name, group]) => {
     const gltf = await loader.loadAsync(`/api/model3d/${name}.glb`);
     gltf.scene.traverse(o => {
       if (!o.isMesh || materials.has(o.material)) return;
@@ -58,6 +58,7 @@ async function build(renderer, container, geometry, onLost) {
     });
     group.add(gltf.scene);
   }));
+  await loadParts(rig.parts);
 
   // ------------------------------------------------ koncowka, slad, punkty
   const tipMaterial = new THREE.MeshBasicMaterial({ color: 0x34d17b });
@@ -93,7 +94,7 @@ async function build(renderer, container, geometry, onLost) {
   rig.root.add(markers);
   const markerGeometry = new THREE.SphereGeometry(0.005, 16, 12);
   const markerMaterial = new THREE.MeshBasicMaterial({ color: 0xffb347 });
-  let pointsKey = "[]";
+  let pointsKey = "";
 
   function label(text) {
     const canvas = document.createElement("canvas");
@@ -119,14 +120,15 @@ async function build(renderer, container, geometry, onLost) {
   }
 
   function setPoints(points) {
-    const key = JSON.stringify(points.map(p => [p.name, p.x, p.y, p.z]));
+    const tipZ = rig.tip.position.z;
+    const key = JSON.stringify([tipZ, points.map(p => [p.name, p.x, p.y, p.z])]);
     if (key === pointsKey) return;
     pointsKey = key;
     markers.traverse(o => { if (o.isSprite) { o.material.map.dispose(); o.material.dispose(); } });
     markers.clear();
     for (const p of points) {
       const dot = new THREE.Mesh(markerGeometry, markerMaterial);
-      dot.position.set(p.x / 1000, p.y / 1000, (p.z + geometry.tip_z) / 1000);
+      dot.position.set(p.x / 1000, p.y / 1000, p.z / 1000 + tipZ);
       dot.add(label(p.name));
       markers.add(dot);
     }
@@ -181,19 +183,48 @@ async function build(renderer, container, geometry, onLost) {
     if (shown !== to || cameraMoves) requestRender();
   }
 
+  let mounted = false, jaw = null, gripperLoaded = false;
+
+  /* Chwytak widac, gdy firmware zglasza GRIPPER=1; siatki wczytuja sie raz. */
+  function setGripper(status) {
+    const next = Boolean(status && status.tool_mounted);
+    if (next !== mounted) {
+      mounted = next;
+      rig.setGripper(mounted);
+      clearTrail();  // koncowka jest teraz na innej wysokosci
+    }
+    if (mounted && !gripperLoaded) {
+      gripperLoaded = true;
+      loadParts(rig.gripper).then(() => {
+        paintCertainty();
+        requestRender();
+      }).catch(e => { gripperLoaded = false; console.error(e); });
+    }
+    if (mounted && status.jaw != null && status.jaw !== jaw) {
+      jaw = status.jaw;
+      rig.setJaw(jaw);
+      requestRender();
+    }
+  }
+
   function setCertain(value) {
     if (value === certain) return;
     certain = value;
+    paintCertainty();
+    requestRender();
+  }
+
+  function paintCertainty() {
     for (const m of materials) {
       m.transparent = !certain;
       m.opacity = certain ? 1 : 0.35;
       m.needsUpdate = true;
     }
-    requestRender();
   }
 
   /* status - ten sam obiekt, z ktorego korzysta widok 2D. */
   function update(status, points) {
+    setGripper(status);
     setPoints(points || []);
     const known = status && status.j1 !== undefined;
     setCertain(Boolean(known && status.homed));
