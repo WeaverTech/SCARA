@@ -20,7 +20,7 @@
 //
 //  Komendy:
 //    PING                        -> OK PONG
-//    VERSION                     -> OK <FW_VERSION>   GRIPPER=<0|1> (config.h, obecnie SCARA-FW 2.3;
+//    VERSION                     -> OK <FW_VERSION>   GRIPPER=<0|1> (config.h, obecnie SCARA-FW 2.4;
 //                                GRIPPER=1: limity i bazowanie dla chwytaka)
 //    STATUS                      -> OK STATE=<IDLE|MOVING|HOMING> HOMED=<0|1>
 //                                      X=.. Y=.. Z=.. J1=.. J2=.. TOOL=..
@@ -38,7 +38,8 @@
 //    JOGR J1|J2|Z|TOOL <delta>   jog WZGLEDNY; dziala takze przed homingiem
 //                                (wtedy bez limitow programowych - ostroznie!)
 //    MOVE X<f> Y<f> [Z<f>] [T<f>] [E0|E1]   ruch IK do punktu (mm/stopnie);
-//                                E0 = lokiec "down", E1 = "up" (domyslnie E1)
+//                                E0 = lokiec "down", E1 = "up" (domyslnie E1);
+//                                wszystkie osie ruszaja i koncza razem
 //    JOG J1|J2|TOOL <deg>        ruch osi do zadanego kata (bez IK)
 //    JOG Z <mm>                  ruch osi Z do zadanej wysokosci
 //    IK X<f> Y<f> [E0|E1]        tylko obliczenie IK (bez ruchu) -> OK J1=.. J2=..
@@ -130,6 +131,50 @@ void applySpeedScale() {
   axisJ2.setMaxSpeed(scaledSpeed(J2_MAX_SPEED));
   axisZ.setMaxSpeed(scaledSpeed(Z_MAX_SPEED));
   axisTool.setMaxSpeed(scaledSpeed(TOOL_MAX_SPEED));
+}
+
+// Pelne przyspieszenia osi. Ruch skoordynowany je zmniejsza, wiec trzeba je
+// przywrocic przed homingiem, ktory rusza kazda os osobno.
+void restoreAxisLimits() {
+  axisJ1.setAcceleration(J1_ACCEL);
+  axisJ2.setAcceleration(J2_ACCEL);
+  axisZ.setAcceleration(Z_ACCEL);
+  axisTool.setAcceleration(TOOL_ACCEL);
+  applySpeedScale();
+}
+
+// Ruch wszystkich osi do celow [kroki], tak zeby ruszyly i skonczyly razem.
+// Kazda os dostaje predkosc i przyspieszenie proporcjonalne do swojej drogi, wiec
+// wszystkie maja ten sam profil w czasie, a trasa w katach jest odcinkiem prostej.
+// Tempo wyznacza os, ktora przy swoich limitach potrzebuje najwiecej czasu.
+void startCoordinatedMove(long j1, long j2, long z, long tool) {
+  AccelStepper* axes[] = {&axisJ1, &axisJ2, &axisZ, &axisTool};
+  const long targets[] = {j1, j2, z, tool};
+  const float speeds[] = {J1_MAX_SPEED, J2_MAX_SPEED, Z_MAX_SPEED, TOOL_MAX_SPEED};
+  const float accels[] = {J1_ACCEL, J2_ACCEL, Z_ACCEL, TOOL_ACCEL};
+  float speed = 1e9f, accel = 1e9f;  // [czesc drogi / s], [czesc drogi / s^2]
+  for (uint8_t i = 0; i < 4; ++i) {
+    const float steps = labs(targets[i] - axes[i]->currentPosition());
+    if (steps == 0.0f) continue;
+    speed = min(speed, scaledSpeed(speeds[i]) / steps);
+    accel = min(accel, accels[i] / steps);
+  }
+  for (uint8_t i = 0; i < 4; ++i) {
+    const float steps = labs(targets[i] - axes[i]->currentPosition());
+    if (steps == 0.0f) continue;
+    axes[i]->setMaxSpeed(speed * steps);
+    axes[i]->setAcceleration(accel * steps);
+    axes[i]->moveTo(targets[i]);
+  }
+  state = State::MOVING;
+  motionDoneReported = false;
+}
+
+void startAxisMove(AccelStepper& axis, long target) {
+  startCoordinatedMove(&axis == &axisJ1 ? target : axisJ1.currentPosition(),
+                       &axis == &axisJ2 ? target : axisJ2.currentPosition(),
+                       &axis == &axisZ ? target : axisZ.currentPosition(),
+                       &axis == &axisTool ? target : axisTool.currentPosition());
 }
 
 bool limitPressed(uint8_t pin) { return digitalRead(pin) == LIMIT_ACTIVE_STATE; }
@@ -574,40 +619,71 @@ bool parseParam(const char* cmd, char key, float& out, bool& invalid) {
   return false;
 }
 
-void printStatus() {
-  float x, y;
-  forwardKinematics(j1Degrees(), j2Degrees(), x, y);
-  Serial.print(F("OK STATE="));
-  switch (state) {
-    case State::IDLE: Serial.print(F("IDLE")); break;
-    case State::MOVING: Serial.print(F("MOVING")); break;
-    case State::HOMING: Serial.print(F("HOMING")); break;
+// STATUS ma ponad 100 znakow, a bufor nadawczy 64: wyslany naraz zatrzymywalby
+// kroki na kilka ms przy kazdym odpytaniu. loop() wysyla wiec po jednym polu, gdy
+// jest na nie miejsce; do konca linii nie zaczyna sie zadna inna odpowiedz.
+#define STATUS_FIELD_MAX_CHARS 24
+#define STATUS_IDLE 255
+uint8_t statusField = STATUS_IDLE;
+bool statusPending() { return statusField != STATUS_IDLE; }
+
+void printField(const __FlashStringHelper* name, float value) {
+  Serial.print(name);
+  Serial.print(value, 3);
+}
+
+// Wartosci z jednej chwili, zeby X/Y zgadzaly sie z katami.
+struct StatusSnapshot { float x, y, z, j1, j2, tool; } statusSnapshot;
+
+void startStatus() {
+  statusSnapshot.j1 = j1Degrees();
+  statusSnapshot.j2 = j2Degrees();
+  statusSnapshot.z = zMillimeters();
+  statusSnapshot.tool = toolDegrees();
+  statusField = 0;
+}
+
+void pumpStatus() {
+  if (!statusPending() || Serial.availableForWrite() < STATUS_FIELD_MAX_CHARS) return;
+  const StatusSnapshot& v = statusSnapshot;
+  switch (statusField++) {
+    case 0:
+      forwardKinematics(v.j1, v.j2, statusSnapshot.x, statusSnapshot.y);
+      break;
+    case 1:
+      Serial.print(F("OK STATE="));
+      switch (state) {
+        case State::IDLE: Serial.print(F("IDLE")); break;
+        case State::MOVING: Serial.print(F("MOVING")); break;
+        case State::HOMING: Serial.print(F("HOMING")); break;
+      }
+      Serial.print(F(" HOMED="));
+      Serial.print(allHomed() ? 1 : 0);
+      break;
+    case 2: printField(F(" X="), v.x); break;
+    case 3: printField(F(" Y="), v.y); break;
+    case 4: printField(F(" Z="), v.z); break;
+    case 5: printField(F(" J1="), v.j1); break;
+    case 6: printField(F(" J2="), v.j2); break;
+    case 7: printField(F(" TOOL="), v.tool); break;
+    case 8:
+      Serial.print(F(" SPEED="));
+      Serial.print(speedPercent);
+      Serial.print(F(" GRIP="));
+      Serial.print(jawSpreadMm < JAW_MAX_SPREAD_MM ? 1 : 0);
+      break;
+    case 9:
+      Serial.print(F(" JAW="));
+      Serial.print(jawSpreadMm, 1);
+      break;
+    default:
+      if (toolCableOffset != 0) {
+        Serial.print(F(" TWIST="));
+        Serial.print(v.tool + toolCableOffset / STEPS_PER_DEG_TOOL, 1);
+      }
+      Serial.println();
+      statusField = STATUS_IDLE;
   }
-  Serial.print(F(" HOMED="));
-  Serial.print(allHomed() ? 1 : 0);
-  Serial.print(F(" X="));
-  Serial.print(x, 3);
-  Serial.print(F(" Y="));
-  Serial.print(y, 3);
-  Serial.print(F(" Z="));
-  Serial.print(zMillimeters(), 3);
-  Serial.print(F(" J1="));
-  Serial.print(j1Degrees(), 3);
-  Serial.print(F(" J2="));
-  Serial.print(j2Degrees(), 3);
-  Serial.print(F(" TOOL="));
-  Serial.print(toolDegrees(), 3);
-  Serial.print(F(" SPEED="));
-  Serial.print(speedPercent);
-  Serial.print(F(" GRIP="));
-  Serial.print(jawSpreadMm < JAW_MAX_SPREAD_MM ? 1 : 0);
-  Serial.print(F(" JAW="));
-  Serial.print(jawSpreadMm, 1);
-  if (toolCableOffset != 0) {
-    Serial.print(F(" TWIST="));
-    Serial.print((axisTool.currentPosition() + toolCableOffset) / STEPS_PER_DEG_TOOL, 1);
-  }
-  Serial.println();
 }
 
 // Przy odlaczonych sterownikach kroki nie ruszaja osi, a licznik by je zliczal.
@@ -623,8 +699,14 @@ void commandSpeed(const char* args) {
     sendErr(F("BAD_CMD"), F("uzycie: SPEED <10-100>"));
     return;
   }
+  // W trakcie ruchu wszystkie osie zmieniaja tempo tak samo, zeby dalej skonczyly
+  // razem. Kolejny ruch i tak liczy predkosci od nowa.
+  const float ratio = (float)pct / speedPercent;
   speedPercent = (uint8_t)pct;
-  applySpeedScale();
+  axisJ1.setMaxSpeed(axisJ1.maxSpeed() * ratio);
+  axisJ2.setMaxSpeed(axisJ2.maxSpeed() * ratio);
+  axisZ.setMaxSpeed(axisZ.maxSpeed() * ratio);
+  axisTool.setMaxSpeed(axisTool.maxSpeed() * ratio);
   sendOk();
 }
 
@@ -703,6 +785,7 @@ void commandHome(const char* args) {
     enableAll();
     delay(DRIVER_ENABLE_DELAY_MS);
   }
+  restoreAxisLimits();
   homingAbort = Abort::NONE;
   deferredCount = 0;
   state = State::HOMING;
@@ -787,13 +870,11 @@ void commandMove(const char* args) {
   if (rejectBaseHit(j1, j2, hasZ ? z : zMillimeters())) return;
   if (hasTool && rejectCableTwist(lroundf(tool * STEPS_PER_DEG_TOOL))) return;
 
-  axisJ1.moveTo(lroundf(j1 * STEPS_PER_DEG_J1));
-  if (ELBOW_PRESENT) axisJ2.moveTo(lroundf(j2 * STEPS_PER_DEG_J2));
-  if (hasZ) axisZ.moveTo(lroundf(z * STEPS_PER_MM_Z));
-  if (hasTool) axisTool.moveTo(lroundf(tool * STEPS_PER_DEG_TOOL));
-
-  state = State::MOVING;
-  motionDoneReported = false;
+  startCoordinatedMove(
+      lroundf(j1 * STEPS_PER_DEG_J1),
+      ELBOW_PRESENT ? lroundf(j2 * STEPS_PER_DEG_J2) : axisJ2.currentPosition(),
+      hasZ ? lroundf(z * STEPS_PER_MM_Z) : axisZ.currentPosition(),
+      hasTool ? lroundf(tool * STEPS_PER_DEG_TOOL) : axisTool.currentPosition());
   Serial.print(F("OK J1="));
   Serial.print(j1, 3);
   Serial.print(F(" J2="));
@@ -821,7 +902,7 @@ void commandJog(const char* args) {
       return;
     }
     if (rejectBaseHit(value, j2Degrees(), zMillimeters())) return;
-    axisJ1.moveTo(lroundf(value * STEPS_PER_DEG_J1));
+    startAxisMove(axisJ1, lroundf(value * STEPS_PER_DEG_J1));
   } else if (strcmp(axisName, "J2") == 0) {
     if (!ELBOW_PRESENT) {
       sendErr(F("AXIS_DISABLED"), F("lokiec wylaczony (ELBOW_PRESENT=0)"));
@@ -836,27 +917,25 @@ void commandJog(const char* args) {
       return;
     }
     if (rejectBaseHit(j1Degrees(), value, zMillimeters())) return;
-    axisJ2.moveTo(lroundf(value * STEPS_PER_DEG_J2));
+    startAxisMove(axisJ2, lroundf(value * STEPS_PER_DEG_J2));
   } else if (strcmp(axisName, "Z") == 0) {
     if (value < Z_MIN_MM || value > Z_MAX_MM) {
       sendErr(F("JOINT_LIMIT"), F("Z poza zakresem"));
       return;
     }
     if (rejectBaseHit(j1Degrees(), j2Degrees(), value)) return;
-    axisZ.moveTo(lroundf(value * STEPS_PER_MM_Z));
+    startAxisMove(axisZ, lroundf(value * STEPS_PER_MM_Z));
   } else if (strcmp(axisName, "TOOL") == 0) {
     if (value < TOOL_MIN_DEG || value > TOOL_MAX_DEG) {
       sendErr(F("JOINT_LIMIT"), F("TOOL poza zakresem"));
       return;
     }
     if (rejectCableTwist(lroundf(value * STEPS_PER_DEG_TOOL))) return;
-    axisTool.moveTo(lroundf(value * STEPS_PER_DEG_TOOL));
+    startAxisMove(axisTool, lroundf(value * STEPS_PER_DEG_TOOL));
   } else {
     sendErr(F("BAD_CMD"), F("nieznana os (J1|J2|Z|TOOL)"));
     return;
   }
-  state = State::MOVING;
-  motionDoneReported = false;
   sendOk();
 }
 
@@ -920,9 +999,7 @@ void commandJogRelative(const char* args) {
                       axis == &axisZ ? targetUnits : zMillimeters())) return;
   }
   if (axis == &axisTool && rejectCableTwist(targetSteps)) return;
-  axis->moveTo(targetSteps);
-  state = State::MOVING;
-  motionDoneReported = false;
+  startAxisMove(*axis, targetSteps);
   sendOk();
 }
 
@@ -1015,7 +1092,7 @@ void processCommand(char* cmd) {
     Serial.print(F(" GRIPPER="));
     Serial.println(GRIPPER_MOUNTED ? 1 : 0);
   } else if (strcmp(cmd, "STATUS") == 0) {
-    printStatus();
+    startStatus();
   } else if (strncmp(cmd, "SETHOME", 7) == 0) {
     const char* args = cmd + 7;
     while (*args == ' ') ++args;
@@ -1057,7 +1134,7 @@ void processCommand(char* cmd) {
 }
 
 void handleSerial() {
-  while (readCommandLine()) processCommand(lineBuffer);
+  while (!statusPending() && readCommandLine()) processCommand(lineBuffer);
 }
 
 // Potwierdza sygnal z przerwania: true, gdy krancowka jest wcisnieta bez przerwy
@@ -1090,13 +1167,21 @@ void checkLimitFlags() {
   const bool j1 = limitFilterJ1.confirmed(limitHitJ1, LIMIT_PIN_J1);
   const bool j2 = limitFilterJ2.confirmed(limitHitJ2, LIMIT_PIN_J2);
   const bool z = limitFilterZ.confirmed(limitHitZ, LIMIT_PIN_Z);
+  static bool hitJ1 = false, hitJ2 = false, hitZ = false;
   if (j1 || j2 || z) {
     emergencyStop();
+    hitJ1 |= j1;
+    hitJ2 |= j2;
+    hitZ |= z;
+  }
+  // Osie juz stoja; sam komunikat czeka na koniec linii STATUS.
+  if ((hitJ1 || hitJ2 || hitZ) && !statusPending()) {
     Serial.print(F("ERR LIMIT_HIT osie:"));
-    if (j1) Serial.print(F(" J1"));
-    if (j2) Serial.print(F(" J2"));
-    if (z) Serial.print(F(" Z"));
+    if (hitJ1) Serial.print(F(" J1"));
+    if (hitJ2) Serial.print(F(" J2"));
+    if (hitZ) Serial.print(F(" Z"));
     Serial.println(F(" - wymagany ponowny HOME"));
+    hitJ1 = hitJ2 = hitZ = false;
   }
 }
 
@@ -1144,8 +1229,10 @@ void loop() {
   handleSerial();
   runAllAxes();
   checkLimitFlags();
+  pumpStatus();
 
-  if (state == State::MOVING && !anyAxisMoving() && !motionDoneReported) {
+  if (state == State::MOVING && !anyAxisMoving() && !motionDoneReported &&
+      !statusPending()) {
     state = State::IDLE;
     motionDoneReported = true;
     Serial.println(F("DONE"));

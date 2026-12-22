@@ -90,12 +90,14 @@ class _SimAxis:
     def moving(self, now: float) -> bool:
         return now < self.t0 + self.duration
 
-    def move_to(self, value: float, now: float, speed_pct: int) -> None:
+    def time_to(self, value: float, now: float, speed_pct: int) -> float:
+        return abs(value - self.position(now)) / (self.base_rate * speed_pct / 100.0)
+
+    def move_to(self, value: float, now: float, duration: float) -> None:
         self.start = self.position(now)
         self.target = value
         self.t0 = now
-        rate = self.base_rate * speed_pct / 100.0
-        self.duration = abs(value - self.start) / rate if rate > 0 else 0.0
+        self.duration = duration
 
     def jump_to(self, value: float) -> None:
         self.start = self.target = value
@@ -103,14 +105,14 @@ class _SimAxis:
 
 
 class SimulatedTransport:
-    """Symulator firmware SCARA-FW 2.3 na poziomie protokolu liniowego.
+    """Symulator firmware SCARA-FW 2.4 na poziomie protokolu liniowego.
 
     gripper: chwytak zalozony (GRIPPER_MOUNTED w config.h).
     """
 
     def __init__(self, gripper: bool = False) -> None:
         self.gripper = gripper
-        self._out: Deque[str] = deque(["READY SCARA-FW 2.3 (SIM)"])
+        self._out: Deque[str] = deque(["READY SCARA-FW 2.4 (SIM)"])
         self._lock = Lock()
         # Bazowe tempo osi przy 100% (zgodne z config.h: kroki/s / przelicznik).
         self.j1 = _SimAxis(J1_MAX_SPEED / kin.STEPS_PER_DEG_J1)
@@ -237,7 +239,7 @@ class SimulatedTransport:
         if cmd == "PING":
             self._reply("OK PONG")
         elif cmd == "VERSION":
-            self._reply(f"OK SCARA-FW 2.3 (SIM) GRIPPER={int(self.gripper)}")
+            self._reply(f"OK SCARA-FW 2.4 (SIM) GRIPPER={int(self.gripper)}")
         elif cmd == "STATUS":
             self._status(now)
         elif cmd == "SETHOME" or cmd.startswith("SETHOME "):
@@ -451,9 +453,16 @@ class SimulatedTransport:
             return
         if axis_name == "TOOL" and self._twists_cable(target):
             return
-        sim_axis.move_to(target, now, self.speed_pct)
-        self._done_pending = True
+        self._start_move(now, (sim_axis, target))
         self._reply("OK")
+
+    def _start_move(self, now: float, *moves: Tuple[_SimAxis, Optional[float]]) -> None:
+        """Jak startCoordinatedMove(): wszystkie osie koncza razem z najwolniejsza."""
+        active = [(axis, value) for axis, value in moves if value is not None]
+        duration = max(axis.time_to(value, now, self.speed_pct) for axis, value in active)
+        for axis, value in active:
+            axis.move_to(value, now, duration)
+        self._done_pending = True
 
     def _move(self, args: str, now: float) -> None:
         if not self.homed:
@@ -488,13 +497,7 @@ class SimulatedTransport:
             return
         if tool is not None and self._twists_cable(tool):
             return
-        self.j1.move_to(j1, now, self.speed_pct)
-        self.j2.move_to(j2, now, self.speed_pct)
-        if z is not None:
-            self.z.move_to(z, now, self.speed_pct)
-        if tool is not None:
-            self.tool.move_to(tool, now, self.speed_pct)
-        self._done_pending = True
+        self._start_move(now, (self.j1, j1), (self.j2, j2), (self.z, z), (self.tool, tool))
         self._reply(f"OK J1={j1:.3f} J2={j2:.3f}")
 
     def _jog(self, args: str, now: float) -> None:
@@ -530,8 +533,7 @@ class SimulatedTransport:
             return
         if axis == "TOOL" and self._twists_cable(value):
             return
-        sim_axis.move_to(value, now, self.speed_pct)
-        self._done_pending = True
+        self._start_move(now, (sim_axis, value))
         self._reply("OK")
 
     def _ik(self, args: str) -> None:

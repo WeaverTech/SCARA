@@ -1,8 +1,8 @@
 # scara_ros — sterownik ROS 2 (Jazzy)
 
-> **In English.** A ROS 2 (Jazzy, `rclpy`) driver for this arm. It wraps the SCARA-FW 2.3 serial protocol and publishes `/joint_states` that match `sim/scara.urdf`. It takes TCP targets on `~/move_to` and exposes `home`, `set_home`, `grip` and `stop` services. A launch file adds `robot_state_publisher` and optional MCAP rosbag recording. The same code runs against the real Arduino or the protocol simulator from `webapp/` (`port:=sim`). Tests: plain pytest for the protocol, and a `launch_testing` integration test (driver → simulator → `/joint_states` → target reached). CI runs both.
+> **In English.** A ROS 2 (Jazzy, `rclpy`) driver for this arm. It wraps the SCARA-FW 2.4 serial protocol and publishes `/joint_states` that match `sim/scara.urdf`. It takes TCP targets on `~/move_to` and exposes `home`, `set_home`, `grip` and `stop` services. A launch file adds `robot_state_publisher` and optional MCAP rosbag recording. The same code runs against the real Arduino or the protocol simulator from `webapp/` (`port:=sim`). Tests: plain pytest for the protocol, and a `launch_testing` integration test (driver → simulator → `/joint_states` → target reached). CI runs both.
 
-Node `scara_driver` łączy firmware SCARA-FW 2.3 z ROS 2. Nie zmienia ani firmware, ani panelu webowego. Port `sim` korzysta z tego samego symulatora protokołu co panel (`webapp/backend/transport.py`), więc całość działa bez robota na stole.
+Node `scara_driver` łączy firmware SCARA-FW 2.4 z ROS 2. Nie zmienia ani firmware, ani panelu webowego. Port `sim` korzysta z tego samego symulatora protokołu co panel (`webapp/backend/transport.py`), więc całość działa bez robota na stole.
 
 ## Interfejs
 

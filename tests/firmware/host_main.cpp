@@ -28,7 +28,35 @@ static const char* NAMES[] = {"J1", "J2", "Z", "TOOL"};
 // Czas modelu: jeden loop() = 0.25 ms (os z 4000 krokow/s robi 1 krok na loop).
 static unsigned long loops = 0;
 unsigned long millis() { return loops / 4; }
-static void tick() { loop(); ++loops; }
+
+// Najwieksza roznica postepu miedzy osiami jednego ruchu: 0 = jada wspolnie.
+static double desync = 0;
+static void trackSync() {
+  static bool moving = false;
+  static long from[4], length[4];
+  AccelStepper* axes[] = {&axisJ1, &axisJ2, &axisZ, &axisTool};
+  if (!moving && anyAxisMoving())
+    for (int i = 0; i < 4; ++i) {
+      from[i] = axes[i]->currentPosition();
+      length[i] = axes[i]->distanceToGo();
+    }
+  moving = anyAxisMoving();
+  double lo = 1, hi = 0;
+  for (int i = 0; moving && i < 4; ++i) {
+    if (std::labs(length[i]) < 200) continue;  // jeden krok to za duza czesc drogi
+    const double p = double(axes[i]->currentPosition() - from[i]) / length[i];
+    lo = std::fmin(lo, p);
+    hi = std::fmax(hi, p);
+  }
+  desync = std::fmax(desync, hi - lo);
+}
+
+static void tick() {
+  loop();
+  ++loops;
+  Serial.drain(0.25);
+  if (state != State::HOMING) trackSync();
+}
 
 static int axisOf(uint8_t pin) {
   return pin == PIN_J1_STEP ? 0 : pin == PIN_J2_STEP ? 1 : pin == PIN_Z_STEP ? 2 : 3;
@@ -155,8 +183,11 @@ int main(int argc, char** argv) {
     printf("> %s\n", cmd.c_str());
     for (char c : cmd) Serial.rx.push_back(c);
     Serial.rx.push_back('\n');
+    const unsigned long t0 = loops;
+    Serial.stallMs = desync = 0;
     do tick(); while (anyAxisMoving());
-    for (int i = 0; i < 40; ++i) tick();  // 10 ms - potwierdzenie krancowki
+    printf("#TIME ms=%lu desync=%.4f stall=%.2f\n", (loops - t0) / 4, desync, Serial.stallMs);
+    for (int i = 0; i < 40 || statusPending(); ++i) tick();  // 10 ms - potwierdzenie krancowki
     triggers.clear();
     printf("#POS J1=%.2f J2=%.2f Z=%.2f STEPS=%ld,%ld,%ld,%ld EN=%d%d%d%d\n", phys[0], phys[1],
            phys[2], steps[0], steps[1], steps[2], steps[3],

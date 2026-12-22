@@ -48,7 +48,7 @@ PING_TIMEOUT = 3.0
 PING_ATTEMPTS = 3
 PING_RETRY_DELAY = 1.5
 # Wersja firmware wymagana przez ten backend (src/main/config.h: FW_VERSION).
-EXPECTED_FW = "SCARA-FW 2.3"
+EXPECTED_FW = "SCARA-FW 2.4"
 
 
 class RobotError(RuntimeError):

@@ -1,8 +1,11 @@
 """Interpolacja liniowa trasy TCP w plaszczyznie XY.
 
-Trasa dzielona jest na segmenty o dlugosci <= SEGMENT_MM. Kazdy segment jest
-walidowany (zasieg, strefa wykluczenia, limity stawow) PRZED wykonaniem ruchu,
-wiec nieosiagalna trasa jest odrzucana w calosci.
+Trasa jest sprawdzana co SEGMENT_MM (zasieg, strefa wykluczenia, limity stawow)
+PRZED wykonaniem ruchu, wiec nieosiagalna trasa jest odrzucana w calosci.
+
+Robot staje po kazdym segmencie, dlatego sasiednie odcinki sa laczone, dopoki tor
+rzeczywisty nie odejdzie od prostej o wiecej niz TOLERANCE_MM. Miedzy koncami
+segmentu firmware (od 2.4) prowadzi osie wspolnie, czyli po prostej w katach.
 """
 
 from __future__ import annotations
@@ -14,6 +17,8 @@ from typing import List, Optional, Tuple
 from . import kinematics_mm as kin
 
 SEGMENT_MM = 2.0
+TOLERANCE_MM = 0.2
+MAX_MERGED = 25  # odcinkow w jednym segmencie (50 mm)
 
 
 @dataclass
@@ -83,4 +88,46 @@ def linear_path(
             )
         prev, prev_z = (j1, j2), end_z
         segments.append(Segment(x=x, y=y, z=z, j1=j1, j2=j2))
-    return segments
+    if start_joints is None:
+        return segments
+    return _merge(segments, (x0, y0), (x1, y1), start_joints, z0, tool)
+
+
+def _merge(fine: List[Segment], a: Tuple[float, float], b: Tuple[float, float],
+           start: Tuple[float, float], start_z: Optional[float],
+           tool: bool) -> List[Segment]:
+    """Laczy odcinki (sprawdzone co SEGMENT_MM) w mozliwie dlugie segmenty."""
+    length = math.hypot(b[0] - a[0], b[1] - a[1])
+    if length == 0:
+        return fine
+
+    def fits(prev: Tuple[float, float], prev_z: Optional[float], i: int, j: int) -> bool:
+        end = fine[j]
+        joints = (end.j1, end.j2)
+        # Te same warunki, ktore firmware sprawdzi dla calego segmentu.
+        if kin.path_hits_collision_zone(prev, joints, tool):
+            return False
+        end_z = prev_z if end.z is None else end.z
+        if tool and prev_z is not None and kin.path_hits_base(
+                (*prev, prev_z), (*joints, end_z)):
+            return False
+        n = j - i + 1
+        for k in range(1, n):
+            x, y = kin.forward(prev[0] + (end.j1 - prev[0]) * k / n,
+                               prev[1] + (end.j2 - prev[1]) * k / n)
+            off = abs((x - a[0]) * (b[1] - a[1]) - (y - a[1]) * (b[0] - a[0])) / length
+            if off > TOLERANCE_MM:
+                return False
+        return True
+
+    merged: List[Segment] = []
+    prev, prev_z, i = start, start_z, 0
+    while i < len(fine):
+        j = i
+        while j + 1 < len(fine) and j + 1 - i < MAX_MERGED and fits(prev, prev_z, i, j + 1):
+            j += 1
+        merged.append(fine[j])
+        prev = (fine[j].j1, fine[j].j2)
+        prev_z = prev_z if fine[j].z is None else fine[j].z
+        i = j + 1
+    return merged

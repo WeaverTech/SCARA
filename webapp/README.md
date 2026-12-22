@@ -5,7 +5,7 @@ Lokalna aplikacja webowa do sterowania robotem SCARA w stylu teach-pendant
 
 Polaczenie z robotem jest **przewodowe** - backend dziala na komputerze
 podlaczonym kablem USB do Arduino Mega, a GUI otwierasz w przegladarce pod
-`http://localhost:8000`. Wymaga firmware **SCARA-FW 2.3** (`../src/main/`).
+`http://localhost:8000`. Wymaga firmware **SCARA-FW 2.4** (`../src/main/`).
 
 ## Uruchomienie
 
@@ -48,8 +48,8 @@ stronie nie:
    `index.html` z dysku).
 3. Kliknij **⟳**, wybierz **ten sam COM** co Tools → Port w IDE (nie `sim`).
 4. Kliknij **Polacz**. W konsoli na dole powinny pojawic sie linie
-   `READY SCARA-FW 2.3` oraz `OK PONG`.
-5. Jesli widzisz `NO_RESPONSE`: wgraj ponownie `src/main/` (firmware 2.3),
+   `READY SCARA-FW 2.4` oraz `OK PONG`.
+5. Jesli widzisz `NO_RESPONSE`: wgraj ponownie `src/main/` (firmware 2.4),
    baud 115200, bez otwartego monitora szeregowego.
 
 ## Funkcje
