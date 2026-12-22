@@ -104,6 +104,16 @@ void physicalStep(uint8_t pin, int dir) {
     collided = true;
     printf("#COLLISION J1=%.2f J2=%.2f\n", phys[0], phys[1]);
   }
+#if GRIPPER_MOUNTED
+  // Palce ponizej gornej krawedzi podstawy (YAML: narzedzie.nisko_nad_podstawa).
+  static bool baseHit = false;
+  const double x = Y_L1 * cos(phys[0] * M_PI / 180) + Y_L2 * cos((phys[0] + phys[1]) * M_PI / 180);
+  const double y = Y_L1 * sin(phys[0] * M_PI / 180) + Y_L2 * sin((phys[0] + phys[1]) * M_PI / 180);
+  if (!baseHit && phys[2] < Y_LOW_Z - 0.01 && x <= Y_LOW_X && fabs(y) <= Y_LOW_Y) {
+    baseHit = true;
+    printf("#BASE_HIT J1=%.2f J2=%.2f Z=%.2f\n", phys[0], phys[1], phys[2]);
+  }
+#endif
 }
 
 int main(int argc, char** argv) {
@@ -116,6 +126,9 @@ int main(int argc, char** argv) {
     C(Z_MIN_MM); C(Z_MAX_MM); C(TOOL_MIN_DEG); C(TOOL_MAX_DEG);
     C(J1_HOME_POS_DEG); C(J2_HOME_POS_DEG); C(Z_HOME_POS_MM);
     C(J2_AFTER_HOMING_DEG); C(J2_SETHOME_ALL_DEG);
+    C(TOOL_LOW_Z_MM); C(TOOL_LOW_X_MAX_MM); C(TOOL_LOW_Y_MAX_MM); C(TOOL_HOMING_Z_MM);
+    C(TOOL_CABLE_MAX_DEG); C(JAW_MAX_SPREAD_MM); C(JAW_MM_PER_DEG);
+    C(JAW_SERVO_CLOSED_DEG); C(JAW_SERVO_DIR); C(GRIPPER_MOUNTED);
     C(COLLISION_EPS_DEG); C(HOMING_MAX_ABS_J1_DEG);
     for (const CollisionRow& row : COLLISION_TABLE)
       printf("COLLISION_TABLE[%g] %.6f\n", row.j1Abs, row.j2Max);
@@ -145,7 +158,8 @@ int main(int argc, char** argv) {
     do tick(); while (anyAxisMoving());
     for (int i = 0; i < 40; ++i) tick();  // 10 ms - potwierdzenie krancowki
     triggers.clear();
-    printf("#POS J1=%.2f J2=%.2f Z=%.2f STEPS=%ld,%ld,%ld,%ld\n", phys[0], phys[1],
-           phys[2], steps[0], steps[1], steps[2], steps[3]);
+    printf("#POS J1=%.2f J2=%.2f Z=%.2f STEPS=%ld,%ld,%ld,%ld EN=%d%d%d%d\n", phys[0], phys[1],
+           phys[2], steps[0], steps[1], steps[2], steps[3],
+           enabled[0], enabled[1], enabled[2], enabled[3]);
   }
 }

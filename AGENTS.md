@@ -23,7 +23,7 @@ Dane mechaniczne robota w wersji z modelu Fusion `SCARA_FRAME_V3` są w [`config
 
 Przeczytaj [`docs/STATUS.md`](docs/STATUS.md). Liczby mechaniczne bierz tylko z [`config/geometria_robota.yaml`](config/geometria_robota.yaml), a nie z `cad/v1/SCARA.step` (L1 ≈ 170 mm, pasek na osi Z) ani ze starszych opisów (J2 14:1).
 
-Python (`webapp/`, `sim/`, `ros2/`) wczytuje je z YAML przez `webapp/backend/geometry.py`. Ręcznie przepisane są tylko [`src/main/config.h`](src/main/config.h) i [`sim/scara.urdf`](sim/scara.urdf); zgodność pilnują testy. Piny, prędkości, `ELBOW_PRESENT` i wersja `SCARA-FW 2.2` są w `config.h`.
+Python (`webapp/`, `sim/`, `ros2/`) wczytuje je z YAML przez `webapp/backend/geometry.py`. Ręcznie przepisane są tylko [`src/main/config.h`](src/main/config.h) i [`sim/scara.urdf`](sim/scara.urdf); zgodność pilnują testy. Piny, prędkości, `ELBOW_PRESENT` i wersja `SCARA-FW 2.3` są w `config.h`.
 
 Miejsca oparte na założeniu mają komentarz `TODO geometria Pn` (`grep -rn "TODO geometria"`), a pytania są w [`docs/pytania_geometria.md`](docs/pytania_geometria.md).
 

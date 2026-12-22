@@ -5,7 +5,7 @@ Lokalna aplikacja webowa do sterowania robotem SCARA w stylu teach-pendant
 
 Polaczenie z robotem jest **przewodowe** - backend dziala na komputerze
 podlaczonym kablem USB do Arduino Mega, a GUI otwierasz w przegladarce pod
-`http://localhost:8000`. Wymaga firmware **SCARA-FW 2.2** (`../src/main/`).
+`http://localhost:8000`. Wymaga firmware **SCARA-FW 2.3** (`../src/main/`).
 
 ## Uruchomienie
 
@@ -34,7 +34,7 @@ Nastepnie otworz [http://localhost:8000](http://localhost:8000), wybierz port
 (np. `/dev/ttyACM0` lub `COM3`) i kliknij **Polacz**.
 
 > **Praca bez sprzetu:** wybierz port `sim` - wbudowany symulator odpowiada
-> identycznym protokolem co firmware i animuje ruch osi w czasie rzeczywistym.
+> identycznym protokolem co firmware i animuje ruch osi w czasie rzeczywistym. Port `sim-chwytak` to to samo z zalozonym chwytakiem.
 
 ## Polaczenie z Arduino (Windows)
 
@@ -48,8 +48,8 @@ stronie nie:
    `index.html` z dysku).
 3. Kliknij **⟳**, wybierz **ten sam COM** co Tools → Port w IDE (nie `sim`).
 4. Kliknij **Polacz**. W konsoli na dole powinny pojawic sie linie
-   `READY SCARA-FW 2.2` oraz `OK PONG`.
-5. Jesli widzisz `NO_RESPONSE`: wgraj ponownie `src/main/` (firmware 2.2),
+   `READY SCARA-FW 2.3` oraz `OK PONG`.
+5. Jesli widzisz `NO_RESPONSE`: wgraj ponownie `src/main/` (firmware 2.3),
    baud 115200, bez otwartego monitora szeregowego.
 
 ## Funkcje
@@ -62,7 +62,9 @@ stronie nie:
   takze per-os). Nie ustawiaj J1 i J2 na
   krancowkach jednoczesnie (kolizja z wozkiem). Uwaga: jog przed homingiem nie ma limitow programowych.
 - **Predkosc globalna** 10-100% (suwak, komenda `SPEED`).
-- **Gripper** (serwo SG90): otworz/zamknij (komenda `GRIP`).
+- **Chwytak**: otworz/zamknij albo rozstaw szczek w mm (komendy `GRIP`, `JAW`). Plakietka
+  "CHWYTAK" pokazuje, czy firmware ma limity dla zalozonego chwytaka (`GRIPPER_MOUNTED`);
+  panel sprawdza wtedy punkty i programy z tymi samymi limitami.
 - **Pamiec punktow**: Teach z biezacej pozycji, Go/Go-liniowy, punkty widoczne
   na wizualizacji; zapis w `data/points.json`.
 - **Programy**: lista krokow (ruch joint/liniowy do punktu, Z, TOOL, gripper,
@@ -77,7 +79,7 @@ stronie nie:
   polprzezroczysty z ostrzezeniem. Gdy WebGL nie dziala, zostaje widok 2D.
 - **Wizualizacja 2D** na zywo: ramie, obszar roboczy, strefa wykluczenia,
   punkty, slad TCP (polling STATUS ~10 Hz przez WebSocket).
-- **Bezpieczenstwo**: STOP (rampa) i E-STOP (odciecie sterownikow, wymagany
+- **Bezpieczenstwo**: STOP (rampa) i E-STOP (odciecie J1, J2 i TOOL, Z zostaje pod pradem, wymagany
   ponowny HOME) zawsze widoczne, dzialaja od razu takze w trakcie programu, ruchu
   liniowego i homingu; po E-STOP przycisk "Zalacz silniki" pozwala odjechac jogiem; blokada ruchow przed homingiem.
 - **Dostep**: panel przyjmuje zadania tylko z wlasnej strony, otwartej przez `localhost`,

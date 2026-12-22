@@ -11,7 +11,8 @@ StepType = Literal[
     "move_linear",   # ruch liniowy TCP do punktu (interpolacja XY+Z)
     "move_z",        # os Z do wysokosci [mm]
     "tool",          # efektor do kata [deg]
-    "grip",          # gripper: value 0 = otwarty, 1 = zamkniety
+    "grip",          # chwytak: value 0 = calkiem otwarty, 1 = zamkniety
+    "jaw",           # chwytak: rozstaw szczek [mm]
     "wait",          # pauza [s]
 ]
 
@@ -30,7 +31,7 @@ class Point(BaseModel):
 class Step(BaseModel):
     type: StepType
     point: Optional[str] = None    # nazwa punktu (move_joint / move_linear)
-    value: Optional[float] = None  # move_z: mm, tool: deg, grip: 0/1, wait: s
+    value: Optional[float] = None  # move_z: mm, tool: deg, grip: 0/1, jaw: mm, wait: s
 
 
 class Program(BaseModel):
@@ -69,6 +70,10 @@ class SpeedRequest(BaseModel):
 
 class GripRequest(BaseModel):
     closed: bool
+
+
+class JawRequest(BaseModel):
+    spread: float  # rozstaw szczek [mm]
 
 
 class HomeRequest(BaseModel):

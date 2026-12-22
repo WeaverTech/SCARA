@@ -3,7 +3,7 @@
 
 // ============================================================================
 //  SCARA - konfiguracja sprzetowa i geometryczna (Arduino Mega 2560).
-//  Jedyne zrodlo danych mechanicznych: config/geometria_robota.yaml (wersja 2).
+//  Jedyne zrodlo danych mechanicznych: config/geometria_robota.yaml (wersja 4).
 //  Komentarz "YAML: pole" wskazuje, skad jest wartosc. Zgodnosc pilnuje test
 //  tests/firmware/test_firmware.py. Wartosci sa z modelu, NIEZMIERZONE na robocie.
 //
@@ -11,6 +11,14 @@
 //  zegara patrzac z gory (FK liczy t1+t2). W modelu J2 ma znak odwrotny
 //  (YAML: uklad.kat_dodatni_J2_w_modelu), wiec J2_firmware = -J2_model.
 // ============================================================================
+
+// --- NARZEDZIE ---
+// 1 = chwytak A zalozony na kolnierz J3. Zmienia limity J2, wlacza zakaz nad
+// podstawa i podnosi Z przed bazowaniem J2 (YAML: narzedzie). Panel czyta te
+// wartosc z odpowiedzi na VERSION. PRZESTAW NA 1 PRZED PIERWSZYM RUCHEM Z CHWYTAKIEM.
+#ifndef GRIPPER_MOUNTED
+#define GRIPPER_MOUNTED 0
+#endif
 
 // --- GEOMETRIA RAMION SCARA ---
 #define ARM_L1_MM 139.930f       // YAML: ramie.L1_mm (Bark -> Lokiec)
@@ -84,6 +92,9 @@
 // -107 + 2 = -105 wypada dokladnie na krancowce, stad -104.
 #define Z_MIN_MM -104.0f    // YAML: krancowki.Z.kontakt_mm (-105) + 1
 #define Z_MAX_MM 162.0f     // YAML: zakresy.Z_mm_wzgledem_pozycji_0_modelu.max (164) - 2
+// Ten sam zakres liczony od polozenia J3 przy starcie Arduino: przewod serwa idzie
+// osia J3 i nie znosi wiekszego skretu (YAML: przewody.max_obrot_od_zera_deg.J3).
+#define TOOL_CABLE_MAX_DEG 180.0f
 #define TOOL_MIN_DEG -180.0f // YAML: zakresy.J3_deg.min
 #define TOOL_MAX_DEG 180.0f  // YAML: zakresy.J3_deg.max
 
@@ -95,16 +106,33 @@ struct CollisionRow {
   float j1Abs;
   float j2Max;
 };
+#if GRIPPER_MOUNTED
+const CollisionRow COLLISION_TABLE[] = {  // YAML: narzedzie.limit_J2_deg
+    {50.0f, 116.0f}, {55.0f, 112.0f}, {60.0f, 109.0f}, {65.0f, 106.0f}, {70.0f, 103.0f},
+    {75.0f, 101.0f}, {80.0f, 99.0f},  {85.0f, 97.0f},  {90.0f, 89.0f},  {95.0f, 82.0f},
+    {100.0f, 76.0f}, {105.0f, 70.0f}, {110.0f, 64.0f},
+};
+#else
 const CollisionRow COLLISION_TABLE[] = {  // YAML: kolizje[1].limit_J2_deg
     {50.0f, 120.0f}, {55.0f, 116.0f}, {60.0f, 113.0f}, {65.0f, 110.0f}, {70.0f, 107.0f},
     {75.0f, 104.0f}, {80.0f, 101.0f}, {85.0f, 97.0f},  {90.0f, 93.0f},  {95.0f, 86.0f},
     {100.0f, 80.0f}, {105.0f, 74.0f}, {110.0f, 67.0f},
 };
+#endif
 #define COLLISION_ROWS (sizeof(COLLISION_TABLE) / sizeof(COLLISION_TABLE[0]))
 #define COLLISION_EPS_DEG 0.02f          // zaokraglenie do krokow (1 krok J2 = 0.03 st.)
 
+// --- CHWYTAK NISKO NAD PODSTAWA --- YAML: narzedzie.nisko_nad_podstawa
+// Ponizej tego Z palce sa nizej niz gorna krawedz podstawy, wiec TCP nie moze byc
+// w prostokacie x <= X_MAX, |y| <= Y_MAX (mm wzgledem osi J1).
+#define TOOL_LOW_Z_MM -88.0f
+#define TOOL_LOW_X_MAX_MM 84.0f
+#define TOOL_LOW_Y_MAX_MM 178.0f
+
 // --- HOMING ---
-// Kolejnosc: Z -> J2 -> J2 na 0 -> J1 (YAML: bazowanie.kolejnosc).
+// Kolejnosc: Z -> J2 -> J2 na 0 -> J1 (YAML: bazowanie.kolejnosc), a z chwytakiem
+// Z -> Z na 0 -> J2 -> J2 na 0 -> J1 (YAML: narzedzie.bazowanie.kolejnosc).
+#define TOOL_HOMING_Z_MM 0.0f
 // Kierunek najazdu na krancowke (+1 / -1, w krokach silnika).
 // J2 rusza do krancowki tylko przy |J1| nie wiekszym niz ten kat.
 #define HOMING_MAX_ABS_J1_DEG 45.0f  // YAML: bazowanie.warunek_startu.max_abs_J1_deg
@@ -150,10 +178,18 @@ const CollisionRow COLLISION_TABLE[] = {  // YAML: kolizje[1].limit_J2_deg
 #define TOOL_MAX_SPEED 1200.0f  // 36 st./s przy 60/16
 #define TOOL_ACCEL 600.0f
 
-// --- GRIPPER (serwo modelarskie SG90, sygnal PWM) ---
+// --- CHWYTAK: SZCZEKI (serwo MG90S, sygnal PWM) --- YAML: narzedzie
 #define GRIPPER_SERVO_PIN 44
-#define GRIPPER_OPEN_DEG 20    // kat serwa: gripper otwarty
-#define GRIPPER_CLOSED_DEG 110 // kat serwa: gripper zamkniety
+#define JAW_MAX_SPREAD_MM 40.0f  // YAML: narzedzie.szczeka_X_mm.max (20) * 2 szczeki
+#define JAW_MM_PER_DEG 0.1396f   // YAML: narzedzie.serwo.mm_na_stopien (jedna szczeka)
+// DO USTAWIENIA NA ROBOCIE (YAML: narzedzie.serwo.uwaga): kat serwa przy szczekach
+// zamknietych i kierunek otwierania (+1 / -1). Zakres 143.2 st. jest tu ustawiony
+// symetrycznie w 0-180 st. Zanim zalozysz zebatke, sprawdz JAW 0 i JAW 40.
+#define JAW_SERVO_CLOSED_DEG 18.4f
+#define JAW_SERVO_DIR 1
+// Impulsy biblioteki Servo dla 0 i 180 st.
+#define SERVO_US_AT_0 544.0f
+#define SERVO_US_AT_180 2400.0f
 
 // --- PREDKOSC GLOBALNA ---
 #define SPEED_PERCENT_MIN 10
@@ -162,7 +198,7 @@ const CollisionRow COLLISION_TABLE[] = {  // YAML: kolizje[1].limit_J2_deg
 
 // --- KOMUNIKACJA ---
 #define SERIAL_BAUD 115200
-#define FW_VERSION "SCARA-FW 2.2"
+#define FW_VERSION "SCARA-FW 2.3"
 
 // Prototyp bez napedu lokcia: ustaw 0, aby pominac J2.
 #define ELBOW_PRESENT 1

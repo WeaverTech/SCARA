@@ -83,6 +83,7 @@ class ScaraKinematics:
     l1: float = GEOMETRY.l1_mm / 1000.0
     l2: float = GEOMETRY.l2_mm / 1000.0
     z_offset: float = GEOMETRY.column_offset_mm / 1000.0
+    tool: bool = False  # chwytak zalozony: limity z sekcji narzedzie w YAML
     # Limity programowe (rad / m) - te same co w URDF i config.h.
     theta1_limits: Tuple[float, float] = _rad(GEOMETRY.j1_min, GEOMETRY.j1_max)
     theta2_limits: Tuple[float, float] = _rad(GEOMETRY.j2_min, GEOMETRY.j2_max)
@@ -149,13 +150,15 @@ class ScaraKinematics:
 
     def in_collision_zone(self, q: JointState) -> bool:
         """Czy czlon 2 uderza w slupek ramy (YAML: kolizje[1])."""
-        return GEOMETRY.in_collision_zone(math.degrees(q.theta1), math.degrees(q.theta2))
+        return GEOMETRY.in_collision_zone(math.degrees(q.theta1), math.degrees(q.theta2),
+                                          self.tool)
 
     def path_hits_collision_zone(self, start: JointState, end: JointState) -> bool:
-        """To samo dla calego ruchu; osie nie sa zsynchronizowane."""
-        return GEOMETRY.path_hits_collision_zone(
-            (math.degrees(start.theta1), math.degrees(start.theta2)),
-            (math.degrees(end.theta1), math.degrees(end.theta2)))
+        """To samo dla calego ruchu (z chwytakiem takze podstawa przy niskim Z)."""
+        a, b = ((math.degrees(q.theta1), math.degrees(q.theta2), q.z * 1000.0)
+                for q in (start, end))
+        return (GEOMETRY.path_hits_collision_zone(a[:2], b[:2], self.tool)
+                or (self.tool and GEOMETRY.path_hits_base(a, b)))
 
     # ---------------------------------------------------- mapowanie krokow
     @staticmethod

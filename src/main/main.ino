@@ -20,10 +20,14 @@
 //
 //  Komendy:
 //    PING                        -> OK PONG
-//    VERSION                     -> OK <FW_VERSION>   (config.h, obecnie SCARA-FW 2.2)
+//    VERSION                     -> OK <FW_VERSION>   GRIPPER=<0|1> (config.h, obecnie SCARA-FW 2.3;
+//                                GRIPPER=1: limity i bazowanie dla chwytaka)
 //    STATUS                      -> OK STATE=<IDLE|MOVING|HOMING> HOMED=<0|1>
 //                                      X=.. Y=.. Z=.. J1=.. J2=.. TOOL=..
-//    HOME                        homing wszystkich osi (Z -> J2 -> J2 na 0 -> J1)
+//                                      SPEED=.. GRIP=.. JAW=<rozstaw mm>
+//                                      [TWIST=<skret przewodu J3, gdy inny niz TOOL>]
+//    HOME                        homing wszystkich osi (Z -> J2 -> J2 na 0 -> J1);
+//                                z chwytakiem po Z najpierw podniesienie Z na 0
 //    HOME J1|J2|Z                homing jednej osi (po HOME J2 lokiec wraca na 0;
 //                                HOME J1 wymaga wczesniejszego HOME J2)
 //    SETHOME                     homing reczny: biezaca pozycja wszystkich osi
@@ -39,14 +43,18 @@
 //    JOG Z <mm>                  ruch osi Z do zadanej wysokosci
 //    IK X<f> Y<f> [E0|E1]        tylko obliczenie IK (bez ruchu) -> OK J1=.. J2=..
 //    SPEED <10-100>              globalny procent predkosci wszystkich osi
-//    GRIP 0|1                    gripper (serwo SG90): 0 = otwarty, 1 = zamkniety
+//    GRIP 0|1                    chwytak: 0 = calkiem otwarty, 1 = zamkniety
+//    JAW <0-40>                  rozstaw szczek w mm
 //    STOP                        zatrzymanie z rampa hamowania
-//    ESTOP                       natychmiastowe zatrzymanie + DISABLE
+//    ESTOP                       natychmiastowe zatrzymanie, odlaczenie J1, J2
+//                                i TOOL; os Z zostaje pod pradem (sruba nie jest
+//                                samohamowna, ramie by opadlo)
 //                                STOP i ESTOP dzialaja takze w trakcie HOME:
 //                                HOME konczy sie wtedy ERR HOMING_FAIL, a po nim
 //                                przychodzi OK na STOP/ESTOP. Inne komendy w
 //                                trakcie HOME dostaja (po nim) ERR BUSY.
-//    ENABLE / DISABLE            zalaczenie / odlaczenie sterownikow. HOME sam je
+//    ENABLE / DISABLE            zalaczenie / odlaczenie sterownikow (DISABLE takze
+//                                Z - podeprzyj ramie!). HOME sam je
 //                                zalacza; JOGR i SETHOME przy odlaczonych
 //                                sterownikach zwracaja ERR AXIS_DISABLED
 //
@@ -62,7 +70,10 @@ AccelStepper axisZ(AccelStepper::DRIVER, PIN_Z_STEP, PIN_Z_DIR);
 AccelStepper axisTool(AccelStepper::DRIVER, PIN_TOOL_STEP, PIN_TOOL_DIR);
 
 Servo gripperServo;
-bool gripperClosed = false;
+float jawSpreadMm = JAW_MAX_SPREAD_MM;
+// Skret przewodu J3 = pozycja osi + toolCableOffset [kroki]. Zero to polozenie J3
+// przy starcie (TODO geometria P9); SETHOME TOOL zmienia tylko wspolrzedna osi, nie przewod.
+long toolCableOffset = 0;
 uint8_t speedPercent = SPEED_PERCENT_DEFAULT;
 
 enum class State : uint8_t { IDLE, MOVING, HOMING };
@@ -225,6 +236,64 @@ bool pathHitsCollisionZone(float j1Deg, float j2Deg) {
          (!loIsStart && inCollisionZone(lo1, lo2));
 }
 
+// Odleglosc TCP od prostokata zakazanego przy niskim Z (0 = w srodku).
+float tcpDistanceToBase(float j1Deg, float j2Deg) {
+  float x, y;
+  forwardKinematics(j1Deg, j2Deg, x, y);
+  const float dx = max(0.0f, x - TOOL_LOW_X_MAX_MM);
+  const float dy = max(0.0f, fabsf(y) - TOOL_LOW_Y_MAX_MM);
+  return sqrtf(dx * dx + dy * dy);
+}
+
+// Czy TCP moze wejsc w ten prostokat dla ktorejkolwiek kombinacji katow z zakresu
+// [a1, b1] x [a2, b2]. Srodek zakresu + najwieksze mozliwe odchylenie TCP; gdy to
+// nie rozstrzyga, podzial na pol. Niepewnosc ponizej 1 mm liczy sie jako kolizja.
+bool tcpRangeHitsBase(float a1, float b1, float a2, float b2) {
+  const float m1 = (a1 + b1) / 2.0f, m2 = (a2 + b2) / 2.0f;
+  const float distance = tcpDistanceToBase(m1, m2);
+  if (distance <= 0.0f) return true;
+  const float dev1 = MAX_REACH_MM * radians((b1 - a1) / 2.0f);
+  const float dev2 = ARM_L2_MM * radians((b2 - a2) / 2.0f);
+  if (distance > dev1 + dev2 || dev1 + dev2 == 0.0f) return false;
+  if (dev1 + dev2 < 1.0f) return true;
+  if (dev1 > dev2) return tcpRangeHitsBase(a1, m1, a2, b2) || tcpRangeHitsBase(m1, b1, a2, b2);
+  return tcpRangeHitsBase(a1, b1, a2, m2) || tcpRangeHitsBase(a1, b1, m2, b2);
+}
+
+// Czy ruch z biezacej pozycji uderzylby palcami chwytaka w podstawe. Osie nie sa
+// zsynchronizowane, wiec liczy sie najnizsze Z calego ruchu i wszystkie katy po
+// drodze. Samo podnoszenie Z jest zawsze dozwolone.
+bool pathHitsBase(float j1Deg, float j2Deg, float zMm) {
+  if (!GRIPPER_MOUNTED) return false;
+  const float s1 = j1Degrees(), s2 = j2Degrees(), sz = zMillimeters();
+  if (min(sz, zMm) >= TOOL_LOW_Z_MM - 0.005f) return false;
+  if (j1Deg == s1 && j2Deg == s2 && zMm >= sz) return false;
+  return tcpRangeHitsBase(min(s1, j1Deg), max(s1, j1Deg), min(s2, j2Deg), max(s2, j2Deg));
+}
+
+// true = wyslano blad.
+bool rejectBaseHit(float j1Deg, float j2Deg, float zMm) {
+  if (!pathHitsBase(j1Deg, j2Deg, zMm)) return false;
+  sendErr(F("EXCLUSION_ZONE"),
+          F("chwytak uderzylby w podstawe - najpierw podnies Z powyzej -88"));
+  return true;
+}
+
+// Skret przewodu J3 po ruchu do targetSteps. true = wyslano blad.
+bool rejectCableTwist(long targetSteps) {
+  if (labs(targetSteps + toolCableOffset) <=
+      lroundf(TOOL_CABLE_MAX_DEG * STEPS_PER_DEG_TOOL)) return false;
+  sendErr(F("JOINT_LIMIT"), F("TOOL: przewod skrecony o ponad 180 st. od zera"));
+  return true;
+}
+
+// Zmienia wspolrzedna J3, ale pamieta skret przewodu.
+void setToolPosition(float deg) {
+  const long steps = lroundf(deg * STEPS_PER_DEG_TOOL);
+  toolCableOffset += axisTool.currentPosition() - steps;
+  axisTool.setCurrentPosition(steps);
+}
+
 void sendCollisionErr() {
   sendErr(F("EXCLUSION_ZONE"),
           F("kolizja J1-J2 z rama na trasie - najpierw wyprostuj J2 albo zmniejsz |J1|"));
@@ -239,12 +308,16 @@ void enableAll() {
   driversEnabled = true;
 }
 
-void disableAll() {
+void disableArm() {
   axisJ1.disableOutputs();
   axisJ2.disableOutputs();
-  axisZ.disableOutputs();
   axisTool.disableOutputs();
   driversEnabled = false;
+}
+
+void disableAll() {
+  disableArm();
+  axisZ.disableOutputs();
 }
 
 void stopAllRamped() {
@@ -260,7 +333,8 @@ void emergencyStop() {
   axisJ2.setCurrentPosition(axisJ2.currentPosition());
   axisZ.setCurrentPosition(axisZ.currentPosition());
   axisTool.setCurrentPosition(axisTool.currentPosition());
-  disableAll();
+  // Z zostaje zalaczone: sruba T8x8 nie jest samohamowna i ramie by opadlo.
+  disableArm();
   homedJ1 = homedJ2 = homedZ = false;
   state = State::IDLE;
   motionDoneReported = true;
@@ -387,12 +461,20 @@ bool homeAxisBlocking(AccelStepper& axis, uint8_t limitPin, int8_t dir,
   return ok;
 }
 
+// Z chwytakiem J1 i J2 moga jechac dopiero po podniesieniu Z: na dole palce sa
+// nizej niz gorna krawedz podstawy.
+bool raiseForTool() {
+  if (!GRIPPER_MOUNTED || zMillimeters() >= TOOL_HOMING_Z_MM) return true;
+  axisZ.moveTo(lroundf(TOOL_HOMING_Z_MM * STEPS_PER_MM_Z));
+  return runToTarget(axisZ);
+}
+
 bool homeZ() {
   homedZ = homeAxisBlocking(
       axisZ, LIMIT_PIN_Z, HOMING_DIR_Z, lroundf(Z_HOME_POS_MM * STEPS_PER_MM_Z),
       HOMING_TRAVEL_Z, HOMING_BACKOFF_Z, HOMING_SEEK_SPEED, HOMING_LATCH_SPEED,
       scaledSpeed(Z_MAX_SPEED));
-  return homedZ;
+  return homedZ && raiseForTool();
 }
 
 // Lokiec na 0 (ramie wyprostowane) - z dala od wozka przy kazdym kacie J1.
@@ -518,7 +600,14 @@ void printStatus() {
   Serial.print(F(" SPEED="));
   Serial.print(speedPercent);
   Serial.print(F(" GRIP="));
-  Serial.println(gripperClosed ? 1 : 0);
+  Serial.print(jawSpreadMm < JAW_MAX_SPREAD_MM ? 1 : 0);
+  Serial.print(F(" JAW="));
+  Serial.print(jawSpreadMm, 1);
+  if (toolCableOffset != 0) {
+    Serial.print(F(" TWIST="));
+    Serial.print((axisTool.currentPosition() + toolCableOffset) / STEPS_PER_DEG_TOOL, 1);
+  }
+  Serial.println();
 }
 
 // Przy odlaczonych sterownikach kroki nie ruszaja osi, a licznik by je zliczal.
@@ -539,17 +628,39 @@ void commandSpeed(const char* args) {
   sendOk();
 }
 
+// Rozstaw szczek [mm] -> kat serwa. Kazda szczeka przesuwa sie o polowe rozstawu.
+void setJawSpread(float spreadMm) {
+  jawSpreadMm = spreadMm;
+  const float deg = JAW_SERVO_CLOSED_DEG +
+                    JAW_SERVO_DIR * (spreadMm / 2.0f) / JAW_MM_PER_DEG;
+  gripperServo.writeMicroseconds((int)lroundf(
+      SERVO_US_AT_0 + deg * (SERVO_US_AT_180 - SERVO_US_AT_0) / 180.0f));
+}
+
 void commandGrip(const char* args) {
   if (args[0] == '0' && args[1] == '\0') {
-    gripperClosed = false;
-    gripperServo.write(GRIPPER_OPEN_DEG);
+    setJawSpread(JAW_MAX_SPREAD_MM);
   } else if (args[0] == '1' && args[1] == '\0') {
-    gripperClosed = true;
-    gripperServo.write(GRIPPER_CLOSED_DEG);
+    setJawSpread(0.0f);
   } else {
     sendErr(F("BAD_CMD"), F("uzycie: GRIP 0|1"));
     return;
   }
+  sendOk();
+}
+
+void commandJaw(const char* args) {
+  float spread = 0.0f;
+  while (*args == ' ') ++args;
+  if (!parseNumber(args, spread)) {
+    sendErr(F("BAD_CMD"), F("uzycie: JAW <rozstaw mm>"));
+    return;
+  }
+  if (spread < 0.0f || spread > JAW_MAX_SPREAD_MM) {
+    sendErr(F("JOINT_LIMIT"), F("rozstaw szczek poza zakresem"));
+    return;
+  }
+  setJawSpread(spread);
   sendOk();
 }
 
@@ -573,6 +684,19 @@ void commandHome(const char* args) {
     sendErr(F("NOT_HOMED"), F("najpierw HOME J2 (lokiec musi byc na 0)"));
     return;
   }
+  if (GRIPPER_MOUNTED) {
+    if (!all && !onlyZ && !homedZ) {
+      sendErr(F("NOT_HOMED"), F("najpierw HOME Z (chwytak musi byc nad podstawa)"));
+      return;
+    }
+    // TODO geometria P10: gdy katy sa nieznane, zlozone ramie sprawdza operator.
+    if ((all || onlyZ) && homedJ1 && homedJ2 &&
+        tcpDistanceToBase(j1Degrees(), j2Degrees()) <= 0.0f) {
+      sendErr(F("HOMING_FAIL"),
+              F("Z opuscilaby chwytak na podstawe - najpierw wyprostuj JOG J2 0"));
+      return;
+    }
+  }
   // Po ESTOP / DISABLE / LIMIT_HIT sterowniki sa odlaczone: bez tego silniki by
   // staly, a licznik krokow szedl.
   if (!driversEnabled) {
@@ -584,14 +708,14 @@ void commandHome(const char* args) {
   state = State::HOMING;
   bool ok = true;
   if (all) {
-    // YAML: bazowanie.kolejnosc = Z, J2, J2 na 0 (w homeJ2), J1.
+    // YAML: bazowanie.kolejnosc = Z, [z chwytakiem Z na 0,] J2, J2 na 0, J1.
     ok = homeZ() && prepareShoulderForJ2Homing() && homeJ2() && homeJ1();
   } else if (onlyZ) {
     ok = homeZ();
   } else if (onlyJ1) {
-    ok = moveJ2ToZero() && homeJ1();
+    ok = raiseForTool() && moveJ2ToZero() && homeJ1();
   } else {
-    ok = prepareShoulderForJ2Homing() && homeJ2();
+    ok = raiseForTool() && prepareShoulderForJ2Homing() && homeJ2();
   }
   state = State::IDLE;
   limitMonitoringEnabled = true;
@@ -660,6 +784,8 @@ void commandMove(const char* args) {
     sendCollisionErr();
     return;
   }
+  if (rejectBaseHit(j1, j2, hasZ ? z : zMillimeters())) return;
+  if (hasTool && rejectCableTwist(lroundf(tool * STEPS_PER_DEG_TOOL))) return;
 
   axisJ1.moveTo(lroundf(j1 * STEPS_PER_DEG_J1));
   if (ELBOW_PRESENT) axisJ2.moveTo(lroundf(j2 * STEPS_PER_DEG_J2));
@@ -694,6 +820,7 @@ void commandJog(const char* args) {
       sendCollisionErr();
       return;
     }
+    if (rejectBaseHit(value, j2Degrees(), zMillimeters())) return;
     axisJ1.moveTo(lroundf(value * STEPS_PER_DEG_J1));
   } else if (strcmp(axisName, "J2") == 0) {
     if (!ELBOW_PRESENT) {
@@ -708,18 +835,21 @@ void commandJog(const char* args) {
       sendCollisionErr();
       return;
     }
+    if (rejectBaseHit(j1Degrees(), value, zMillimeters())) return;
     axisJ2.moveTo(lroundf(value * STEPS_PER_DEG_J2));
   } else if (strcmp(axisName, "Z") == 0) {
     if (value < Z_MIN_MM || value > Z_MAX_MM) {
       sendErr(F("JOINT_LIMIT"), F("Z poza zakresem"));
       return;
     }
+    if (rejectBaseHit(j1Degrees(), j2Degrees(), value)) return;
     axisZ.moveTo(lroundf(value * STEPS_PER_MM_Z));
   } else if (strcmp(axisName, "TOOL") == 0) {
     if (value < TOOL_MIN_DEG || value > TOOL_MAX_DEG) {
       sendErr(F("JOINT_LIMIT"), F("TOOL poza zakresem"));
       return;
     }
+    if (rejectCableTwist(lroundf(value * STEPS_PER_DEG_TOOL))) return;
     axisTool.moveTo(lroundf(value * STEPS_PER_DEG_TOOL));
   } else {
     sendErr(F("BAD_CMD"), F("nieznana os (J1|J2|Z|TOOL)"));
@@ -784,7 +914,12 @@ void commandJogRelative(const char* args) {
       sendCollisionErr();
       return;
     }
+    if (allHomed() && axis != &axisTool &&
+        rejectBaseHit(axis == &axisJ1 ? targetUnits : j1Degrees(),
+                      axis == &axisJ2 ? targetUnits : j2Degrees(),
+                      axis == &axisZ ? targetUnits : zMillimeters())) return;
   }
+  if (axis == &axisTool && rejectCableTwist(targetSteps)) return;
   axis->moveTo(targetSteps);
   state = State::MOVING;
   motionDoneReported = false;
@@ -808,7 +943,7 @@ void commandSetHome(const char* args) {
     axisJ1.setCurrentPosition(lroundf(J1_HOME_POS_DEG * STEPS_PER_DEG_J1));
     axisJ2.setCurrentPosition(lroundf(J2_SETHOME_ALL_DEG * STEPS_PER_DEG_J2));
     axisZ.setCurrentPosition(lroundf(Z_HOME_POS_MM * STEPS_PER_MM_Z));
-    axisTool.setCurrentPosition(0);
+    setToolPosition(0.0f);
     homedJ1 = homedZ = j1Referenced = true;
     homedJ2 = true;
     sendOk();
@@ -829,7 +964,7 @@ void commandSetHome(const char* args) {
     homedZ = true;
   } else if (strcmp(axisName, "TOOL") == 0) {
     const float pos = isnan(value) ? 0.0f : value;
-    axisTool.setCurrentPosition(lroundf(pos * STEPS_PER_DEG_TOOL));
+    setToolPosition(pos);
   } else {
     sendErr(F("BAD_CMD"), F("uzycie: SETHOME [J1|J2|Z|TOOL] [wartosc]"));
     return;
@@ -866,7 +1001,8 @@ void processCommand(char* cmd) {
   if (state == State::MOVING && anyAxisMoving() &&
       strncmp(cmd, "STOP", 4) != 0 && strncmp(cmd, "ESTOP", 5) != 0 &&
       strncmp(cmd, "STATUS", 6) != 0 && strncmp(cmd, "PING", 4) != 0 &&
-      strncmp(cmd, "SPEED", 5) != 0 && strncmp(cmd, "GRIP", 4) != 0) {
+      strncmp(cmd, "SPEED", 5) != 0 && strncmp(cmd, "GRIP", 4) != 0 &&
+      strncmp(cmd, "JAW", 3) != 0) {
     sendErr(F("BUSY"), F("ruch w toku - uzyj STOP lub poczekaj na DONE"));
     return;
   }
@@ -875,7 +1011,9 @@ void processCommand(char* cmd) {
     Serial.println(F("OK PONG"));
   } else if (strcmp(cmd, "VERSION") == 0) {
     Serial.print(F("OK "));
-    Serial.println(F(FW_VERSION));
+    Serial.print(F(FW_VERSION));
+    Serial.print(F(" GRIPPER="));
+    Serial.println(GRIPPER_MOUNTED ? 1 : 0);
   } else if (strcmp(cmd, "STATUS") == 0) {
     printStatus();
   } else if (strncmp(cmd, "SETHOME", 7) == 0) {
@@ -898,6 +1036,8 @@ void processCommand(char* cmd) {
     commandSpeed(cmd + 6);
   } else if (strncmp(cmd, "GRIP ", 5) == 0) {
     commandGrip(cmd + 5);
+  } else if (strncmp(cmd, "JAW ", 4) == 0) {
+    commandJaw(cmd + 4);
   } else if (strcmp(cmd, "STOP") == 0) {
     stopAllRamped();
     sendOk();
@@ -991,7 +1131,7 @@ void setup() {
   setupAxis(axisTool, PIN_TOOL_ENABLE, TOOL_MAX_SPEED, TOOL_ACCEL, false);
 
   gripperServo.attach(GRIPPER_SERVO_PIN);
-  gripperServo.write(GRIPPER_OPEN_DEG);
+  setJawSpread(JAW_MAX_SPREAD_MM);
 
   enableAll();
   limitMonitoringEnabled = true;

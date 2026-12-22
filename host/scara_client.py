@@ -233,8 +233,12 @@ class ScaraClient:
         self._command(f"SPEED {int(percent)}")
 
     def set_grip(self, closed: bool) -> None:
-        """Gripper (serwo SG90): True = zamkniety, False = otwarty."""
+        """Chwytak: True = zamkniety, False = calkiem otwarty."""
         self._command(f"GRIP {1 if closed else 0}")
+
+    def set_jaw(self, spread_mm: float) -> None:
+        """Rozstaw szczek chwytaka w mm (0-40)."""
+        self._command(f"JAW {spread_mm:.2f}")
 
     def stop(self) -> None:
         self._command("STOP")

@@ -1,4 +1,4 @@
-"""Protokol firmware SCARA-FW 2.2 bez zaleznosci od ROS.
+"""Protokol firmware SCARA-FW 2.3 bez zaleznosci od ROS.
 
 Ten modul nie importuje rclpy, wiec jego testy dzialaja zwyklym pytestem.
 Transport to dowolny obiekt z metodami write_line(str) i read_line(timeout)
@@ -50,6 +50,7 @@ class Status:
     tool_deg: float
     speed_pct: Optional[int] = None
     grip_closed: Optional[bool] = None
+    jaw_mm: Optional[float] = None  # rozstaw szczek
 
     def joint_positions(self) -> tuple:
         """Pozycje stawow w jednostkach URDF (m, rad), w kolejnosci JOINT_NAMES."""
@@ -86,6 +87,7 @@ def parse_status(payload: str) -> Status:
             tool_deg=float(f["TOOL"]),
             speed_pct=int(f["SPEED"]) if "SPEED" in f else None,
             grip_closed=(f["GRIP"] == "1") if "GRIP" in f else None,
+            jaw_mm=float(f["JAW"]) if "JAW" in f else None,
         )
     except (KeyError, ValueError) as exc:
         raise FirmwareError("BAD_REPLY", f"niepoprawny STATUS: {payload!r}") from exc

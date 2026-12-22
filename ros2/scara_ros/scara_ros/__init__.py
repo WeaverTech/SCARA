@@ -1,1 +1,1 @@
-"""Sterownik ROS 2 dla SCARA (protokol SCARA-FW 2.2)."""
+"""Sterownik ROS 2 dla SCARA (protokol SCARA-FW 2.3)."""

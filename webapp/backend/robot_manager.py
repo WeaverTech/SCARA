@@ -48,7 +48,7 @@ PING_TIMEOUT = 3.0
 PING_ATTEMPTS = 3
 PING_RETRY_DELAY = 1.5
 # Wersja firmware wymagana przez ten backend (src/main/config.h: FW_VERSION).
-EXPECTED_FW = "SCARA-FW 2.2"
+EXPECTED_FW = "SCARA-FW 2.3"
 
 
 class RobotError(RuntimeError):
@@ -76,7 +76,7 @@ class _Pending:
 
 
 # Komendy konsoli dozwolone w trakcie programu / ruchu liniowego.
-SAFE_RAW_COMMANDS = ("STATUS", "PING", "VERSION", "SPEED", "GRIP", "IK")
+SAFE_RAW_COMMANDS = ("STATUS", "PING", "VERSION", "SPEED", "GRIP", "JAW", "IK")
 
 
 def _port_open_error(port: str, exc: BaseException) -> RobotError:
@@ -345,7 +345,7 @@ class RobotManager:
             status = self._parse_status(reply)
             with self._status_lock:
                 self._status = status
-            self._emit({"type": "status", "data": status})
+            self._emit({"type": "status", "data": self.status()})
 
     # -------------------------------------------------------------- komendy
     def _write(self, cmd: str, urgent: bool = False) -> _Pending:
@@ -495,17 +495,26 @@ class RobotManager:
                 "j1": float(fields["J1"]),
                 "j2": float(fields["J2"]),
                 "tool": float(fields["TOOL"]),
+                # Skret przewodu J3; firmware podaje go, gdy jest inny niz TOOL.
+                "twist": float(fields.get("TWIST", fields["TOOL"])),
                 "speed": int(fields.get("SPEED", "100")),
                 "grip": fields.get("GRIP", "0") == "1",
+                "jaw": float(fields["JAW"]) if "JAW" in fields else None,
             }
         except (KeyError, ValueError):
             return {"raw": reply}
+
+    @property
+    def tool_mounted(self) -> bool:
+        """Czy firmware ma GRIPPER_MOUNTED 1 (limity i bazowanie dla chwytaka)."""
+        return "GRIPPER=1" in (self._fw_version or "").split()
 
     def status(self) -> Dict:
         with self._status_lock:
             status = dict(self._status)
         if self._fw_version:
             status["fw"] = self._fw_version
+            status["tool_mounted"] = self.tool_mounted
         return status
 
     # ------------------------------------------------------------ operacje
@@ -548,6 +557,10 @@ class RobotManager:
 
     def set_grip(self, closed: bool) -> None:
         self.command(f"GRIP {1 if closed else 0}")
+
+    def set_jaw(self, spread_mm: float) -> None:
+        """Rozstaw szczek chwytaka w mm."""
+        self.command(f"JAW {spread_mm:.2f}")
 
     def move_joint(self, x: float, y: float, z: Optional[float] = None,
                    tool: Optional[float] = None, elbow_up: bool = True,
@@ -619,7 +632,8 @@ class RobotManager:
         try:
             segments = linear_path(current["x"], current["y"], x, y,
                                    z0=current["z"], z1=z, elbow_up=elbow_up,
-                                   start_joints=(current["j1"], current["j2"]))
+                                   start_joints=(current["j1"], current["j2"]),
+                                   tool=self.tool_mounted)
         except PathError as exc:
             raise RobotError(exc.code, str(exc))
         for i, seg in enumerate(segments):
@@ -659,13 +673,17 @@ class RobotManager:
             raise RobotError("NOT_HOMED", "wykonaj HOME przed startem programu")
         if status.get("state") != "IDLE":
             raise RobotError("BUSY", "ruch w toku - poczekaj na jego koniec")
-        self._run_points = self.check_program(program, (status["j1"], status["j2"]))
+        self._run_points = self.check_program(
+            program, (status["j1"], status["j2"]), status["z"],
+            cable_offset=status["twist"] - status["tool"])
         self._start_sequence("program", lambda: self._run_steps(program))
 
     def check_program(self, program: Program,
-                      start: Optional[Tuple[float, float]] = None) -> Dict[str, Point]:
+                      start: Optional[Tuple[float, float]] = None, start_z: float = 0.0,
+                      cable_offset: float = 0.0) -> Dict[str, Point]:
         try:
-            return check_program(program, self._storage.get_point, start)
+            return check_program(program, self._storage.get_point, start, start_z,
+                                 self.tool_mounted, cable_offset)
         except ProgramError as exc:
             raise RobotError(exc.code, exc.message)
 
@@ -721,7 +739,12 @@ class RobotManager:
             self.jog("TOOL", step.value, wait=True)
         elif step.type == "grip":
             self.set_grip(bool(step.value))
-            self._abort.wait(0.4)  # czas na domkniecie serwa SG90
+            self._abort.wait(0.4)  # czas na ruch serwa chwytaka
+        elif step.type == "jaw":
+            if step.value is None:
+                raise RobotError("BAD_PROGRAM", "krok jaw bez wartosci")
+            self.set_jaw(step.value)
+            self._abort.wait(0.4)
         elif step.type == "wait":
             self._abort.wait(max(0.0, float(step.value or 0.0)))
         else:

@@ -13,13 +13,13 @@ pip install -r requirements.txt
 
 Kazda komenda dostaje jedna linie odpowiedzi `OK[ dane]` lub `ERR KOD opis`.
 Po zakonczeniu ruchu kontroler wysyla asynchronicznie `DONE`.
-Po resecie kontroler wysyla `READY SCARA-FW 2.2` (tresc z `FW_VERSION` w `config.h`).
+Po resecie kontroler wysyla `READY SCARA-FW 2.3` (tresc z `FW_VERSION` w `config.h`).
 
 | Komenda | Odpowiedz | Opis |
 | --- | --- | --- |
 | `PING` | `OK PONG` | test lacza |
-| `VERSION` | `OK SCARA-FW 2.2` | wersja firmware (`FW_VERSION`) |
-| `STATUS` | `OK STATE=.. HOMED=.. X=.. Y=.. Z=.. J1=.. J2=.. TOOL=..` | pelny stan |
+| `VERSION` | `OK SCARA-FW 2.3 GRIPPER=0\|1` | wersja firmware i `GRIPPER_MOUNTED` z `config.h` |
+| `STATUS` | `OK STATE=.. HOMED=.. X=.. Y=.. Z=.. J1=.. J2=.. TOOL=.. SPEED=.. GRIP=.. JAW=.. [TWIST=..]` | pelny stan; `JAW` = rozstaw szczek [mm], `TWIST` = skret przewodu J3, gdy inny niz `TOOL` |
 | `HOME [J1\|J2\|Z]` | `OK` / `ERR HOMING_FAIL ...` | homing na krancowkach (bez argumentu: Z, J2, J2 na 0, J1; `HOME J1` wymaga wczesniej `HOME J2`) |
 | `SETHOME [J1\|J2\|Z\|TOOL] [wart]` | `OK` | homing reczny: J1 i Z = krancowki z config.h, J2 = 0 (wyprostowane); `SETHOME J2` = krancowka J2; albo podana wartosc |
 | `JOGR J1\|J2\|Z\|TOOL <delta>` | `OK` + pozniej `DONE` | jog wzgledny; dziala tez przed homingiem (bez limitow!) |
@@ -27,16 +27,23 @@ Po resecie kontroler wysyla `READY SCARA-FW 2.2` (tresc z `FW_VERSION` w `config
 | `JOG J1\|J2\|Z\|TOOL <wartosc>` | `OK` + pozniej `DONE` | ruch pojedynczej osi |
 | `IK X<mm> Y<mm> [E0\|E1]` | `OK J1=.. J2=.. REACHABLE=0\|1` | samo IK, bez ruchu |
 | `SPEED <10-100>` | `OK` | globalny procent predkosci osi |
-| `GRIP 0\|1` | `OK` | gripper (serwo SG90): 0 = otwarty, 1 = zamkniety |
+| `GRIP 0\|1` | `OK` | chwytak: 0 = calkiem otwarty, 1 = zamkniety |
+| `JAW <0-40>` | `OK` | rozstaw szczek w mm |
 | `STOP` | `OK` + pozniej `DONE` | stop z rampa; przerywa tez `HOME` |
-| `ESTOP` | `OK` | stop natychmiastowy + DISABLE, bez `DONE`; przerywa tez `HOME` (potem wymagany HOME) |
-| `ENABLE` / `DISABLE` | `OK` | sterowniki TB6600; `HOME` zalacza je sam, `JOGR` i `SETHOME` przy odlaczonych daja `ERR AXIS_DISABLED` |
+| `ESTOP` | `OK` | stop natychmiastowy bez `DONE`; odlacza J1, J2 i TOOL, a Z zostaje pod pradem; przerywa tez `HOME` (potem wymagany HOME) |
+| `ENABLE` / `DISABLE` | `OK` | sterowniki TB6600 (`DISABLE` takze Z - ramie moze opasc); `HOME` zalacza je sam, `JOGR` i `SETHOME` przy odlaczonych daja `ERR AXIS_DISABLED` |
 
 Kody bledow: `BAD_CMD`, `NOT_HOMED`, `OUT_OF_REACH`, `EXCLUSION_ZONE`,
 `JOINT_LIMIT`, `BUSY`, `LIMIT_HIT`, `HOMING_FAIL`, `AXIS_DISABLED`.
 
 `EXCLUSION_ZONE` oznacza tez strefe kolizji J1-J2 (czlon 2 / slupek ramy): ruch, ktory
 by w nia wszedl, jest odrzucany w calosci.
+
+Z chwytakiem (`GRIPPER_MOUNTED 1`) obowiazuja ostrzejsze limity J2, zakaz TCP nad podstawa
+przy Z < -88 mm, a `HOME` po bazowaniu Z podnosi os na 0, zanim ruszy J2.
+
+`TOOL` nie moze skrecic przewodu o wiecej niz 180 st. od polozenia J3 przy starcie Arduino.
+`SETHOME TOOL` zmienia tylko wspolrzedna, nie to zero.
 
 W trakcie `HOME` firmware reaguje tylko na `STOP` i `ESTOP`: `HOME` konczy sie wtedy
 `ERR HOMING_FAIL`, a po nim przychodzi `OK`. Inne komendy dostaja po homingu `ERR BUSY`.

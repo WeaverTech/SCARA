@@ -16,6 +16,7 @@ from typing import Deque, List, Optional, Tuple
 from . import kinematics_mm as kin
 
 SIM_PORT_NAME = "sim"
+SIM_GRIPPER_PORT_NAME = "sim-chwytak"  # jak firmware z GRIPPER_MOUNTED 1
 
 # Stale ruchu z src/main/config.h (nie sa geometria, wiec nie ma ich w YAML).
 J1_MAX_SPEED = 4000.0                          # kroki/s
@@ -102,10 +103,14 @@ class _SimAxis:
 
 
 class SimulatedTransport:
-    """Symulator firmware SCARA-FW 2.2 na poziomie protokolu liniowego."""
+    """Symulator firmware SCARA-FW 2.3 na poziomie protokolu liniowego.
 
-    def __init__(self) -> None:
-        self._out: Deque[str] = deque(["READY SCARA-FW 2.2 (SIM)"])
+    gripper: chwytak zalozony (GRIPPER_MOUNTED w config.h).
+    """
+
+    def __init__(self, gripper: bool = False) -> None:
+        self.gripper = gripper
+        self._out: Deque[str] = deque(["READY SCARA-FW 2.3 (SIM)"])
         self._lock = Lock()
         # Bazowe tempo osi przy 100% (zgodne z config.h: kroki/s / przelicznik).
         self.j1 = _SimAxis(J1_MAX_SPEED / kin.STEPS_PER_DEG_J1)
@@ -116,7 +121,8 @@ class SimulatedTransport:
         self.homed_j1 = False
         self.homed_j2 = False
         self.homed_z = False
-        self.grip_closed = False
+        self.jaw_spread = kin.JAW_MAX_SPREAD_MM
+        self.cable_offset = 0.0  # jak toolCableOffset w main.ino [st.]
         self.speed_pct = 100
         self._done_pending = False
         self.enabled = True
@@ -170,11 +176,32 @@ class SimulatedTransport:
     def _path_collides(self, now: float, j1: float, j2: float) -> bool:
         """Odrzuca ruch wchodzacy w strefe kolizji J1-J2 (blad jak w firmware)."""
         start = (self.j1.position(now), self.j2.position(now))
-        if not kin.path_hits_collision_zone(start, (j1, j2)):
+        if not kin.path_hits_collision_zone(start, (j1, j2), self.gripper):
             return False
         self._err("EXCLUSION_ZONE", "kolizja J1-J2 z rama na trasie - najpierw "
                                     "wyprostuj J2 albo zmniejsz |J1|")
         return True
+
+    def _hits_base(self, now: float, j1: Optional[float] = None,
+                   j2: Optional[float] = None, z: Optional[float] = None) -> bool:
+        """rejectBaseHit() z firmware; None = os stoi."""
+        start = (self.j1.position(now), self.j2.position(now), self.z.position(now))
+        end = tuple(s if v is None else v for s, v in zip(start, (j1, j2, z)))
+        if not self.gripper or not kin.path_hits_base(start, end):
+            return False
+        self._err("EXCLUSION_ZONE",
+                  "chwytak uderzylby w podstawe - najpierw podnies Z powyzej -88")
+        return True
+
+    def _twists_cable(self, target: float) -> bool:
+        if abs(target + self.cable_offset) <= kin.TOOL_CABLE_MAX_DEG + 0.01:
+            return False
+        self._err("JOINT_LIMIT", "TOOL: przewod skrecony o ponad 180 st. od zera")
+        return True
+
+    def _set_tool_position(self, value: float) -> None:
+        self.cable_offset += self.tool.position(time.monotonic()) - value
+        self.tool.jump_to(value)
 
     def _collides(self, now: float, axis: str, target: float) -> bool:
         if axis == "J1":
@@ -203,14 +230,14 @@ class SimulatedTransport:
             return
         busy = self._any_moving()
         head = cmd.split(" ", 1)[0]
-        if busy and head not in ("STOP", "ESTOP", "STATUS", "PING", "SPEED", "GRIP"):
+        if busy and head not in ("STOP", "ESTOP", "STATUS", "PING", "SPEED", "GRIP", "JAW"):
             self._err("BUSY", "ruch w toku - uzyj STOP lub poczekaj na DONE")
             return
 
         if cmd == "PING":
             self._reply("OK PONG")
         elif cmd == "VERSION":
-            self._reply("OK SCARA-FW 2.2 (SIM)")
+            self._reply(f"OK SCARA-FW 2.3 (SIM) GRIPPER={int(self.gripper)}")
         elif cmd == "STATUS":
             self._status(now)
         elif cmd == "SETHOME" or cmd.startswith("SETHOME "):
@@ -235,6 +262,8 @@ class SimulatedTransport:
             self._speed(cmd[6:])
         elif cmd.startswith("GRIP "):
             self._grip(cmd[5:])
+        elif cmd.startswith("JAW "):
+            self._jaw(cmd[4:])
         elif cmd == "STOP":
             self._stop(now)
             self._reply("OK")
@@ -260,7 +289,10 @@ class SimulatedTransport:
             f"OK STATE={state} HOMED={1 if self.homed else 0} "
             f"X={x:.3f} Y={y:.3f} Z={self.z.position(now):.3f} "
             f"J1={j1:.3f} J2={j2:.3f} TOOL={self.tool.position(now):.3f} "
-            f"SPEED={self.speed_pct} GRIP={1 if self.grip_closed else 0}"
+            f"SPEED={self.speed_pct} GRIP={int(self.jaw_spread < kin.JAW_MAX_SPREAD_MM)} "
+            f"JAW={self.jaw_spread:.1f}"
+            + (f" TWIST={self.tool.position(now) + self.cable_offset:.1f}"
+               if abs(self.cable_offset) > 0.01 else "")
         )
 
     def _home(self, axis: str) -> None:
@@ -279,16 +311,29 @@ class SimulatedTransport:
         if axis == "J1" and not self.homed_j2:
             self._err("NOT_HOMED", "najpierw HOME J2 (lokiec musi byc na 0)")
             return
+        if self.gripper:
+            if axis in ("J1", "J2") and not self.homed_z:
+                self._err("NOT_HOMED", "najpierw HOME Z (chwytak musi byc nad podstawa)")
+                return
+            now = time.monotonic()
+            if (axis in ("", "Z") and self.homed_j1 and self.homed_j2
+                    and kin.tcp_distance_to_base(self.j1.position(now),
+                                                 self.j2.position(now)) <= 0):
+                self._err("HOMING_FAIL", "Z opuscilaby chwytak na podstawe - "
+                                         "najpierw wyprostuj JOG J2 0")
+                return
         self.enabled = True
         self._homing = (axis, time.monotonic() + self.homing_time)
 
     def _finish_homing(self) -> None:
-        # Kolejnosc jak w firmware: Z -> J2 -> J2 na 0 -> J1.
+        # Kolejnosc jak w firmware: Z -> [chwytak: Z na 0] -> J2 -> J2 na 0 -> J1.
         assert self._homing is not None
         axis = self._homing[0]
         if axis in ("", "Z"):
             self.z.jump_to(kin.Z_HOME_POS_MM + HOMING_BACKOFF_Z_MM)
             self.homed_z = True
+        if self.gripper:
+            self.z.jump_to(max(self.z.position(time.monotonic()), kin.TOOL_HOMING_Z_MM))
         if axis in ("", "J2"):
             if (self.j1_referenced and abs(self.j1.position(time.monotonic()))
                     > kin.HOMING_MAX_ABS_J1_DEG + kin.COLLISION_EPS_DEG):
@@ -352,7 +397,7 @@ class SimulatedTransport:
             self.j1.jump_to(kin.J1_HOME_POS_DEG)
             self.j2.jump_to(J2_SETHOME_ALL_DEG)
             self.z.jump_to(kin.Z_HOME_POS_MM)
-            self.tool.jump_to(0.0)
+            self._set_tool_position(0.0)
             self.homed = self.j1_referenced = True
         elif axis == "J1":
             self.j1.jump_to(kin.J1_HOME_POS_DEG if value is None else value)
@@ -364,7 +409,7 @@ class SimulatedTransport:
             self.z.jump_to(kin.Z_HOME_POS_MM if value is None else value)
             self.homed_z = True
         elif axis == "TOOL":
-            self.tool.jump_to(0.0 if value is None else value)
+            self._set_tool_position(0.0 if value is None else value)
         else:
             self._err("BAD_CMD", "uzycie: SETHOME [J1|J2|Z|TOOL] [wartosc]")
             return
@@ -401,6 +446,11 @@ class SimulatedTransport:
         if (self.homed_j1 and self.homed_j2 and axis_name in ("J1", "J2")
                 and self._collides(now, axis_name, target)):
             return
+        if self.homed and axis_name != "TOOL" and self._hits_base(
+                now, **{axis_name.lower(): target}):
+            return
+        if axis_name == "TOOL" and self._twists_cable(target):
+            return
         sim_axis.move_to(target, now, self.speed_pct)
         self._done_pending = True
         self._reply("OK")
@@ -434,7 +484,9 @@ class SimulatedTransport:
         if tool is not None and not (kin.TOOL_MIN_DEG <= tool <= kin.TOOL_MAX_DEG):
             self._err("JOINT_LIMIT", "TOOL poza zakresem")
             return
-        if self._path_collides(now, j1, j2):
+        if self._path_collides(now, j1, j2) or self._hits_base(now, j1, j2, z):
+            return
+        if tool is not None and self._twists_cable(tool):
             return
         self.j1.move_to(j1, now, self.speed_pct)
         self.j2.move_to(j2, now, self.speed_pct)
@@ -474,6 +526,10 @@ class SimulatedTransport:
             return
         if axis in ("J1", "J2") and self._collides(now, axis, value):
             return
+        if axis != "TOOL" and self._hits_base(now, **{axis.lower(): value}):
+            return
+        if axis == "TOOL" and self._twists_cable(value):
+            return
         sim_axis.move_to(value, now, self.speed_pct)
         self._done_pending = True
         self._reply("OK")
@@ -492,7 +548,7 @@ class SimulatedTransport:
         j1, j2 = ik
         reachable = int(kin.joints_within_limits(j1, j2)
                         and not kin.in_column_exclusion(x, y)
-                        and not kin.in_collision_zone(j1, j2))
+                        and not kin.in_collision_zone(j1, j2, self.gripper))
         self._reply(f"OK J1={j1:.4f} J2={j2:.4f} REACHABLE={reachable}")
 
     def _speed(self, args: str) -> None:
@@ -508,12 +564,24 @@ class SimulatedTransport:
 
     def _grip(self, args: str) -> None:
         if args == "0":
-            self.grip_closed = False
+            self.jaw_spread = kin.JAW_MAX_SPREAD_MM
         elif args == "1":
-            self.grip_closed = True
+            self.jaw_spread = 0.0
         else:
             self._err("BAD_CMD", "uzycie: GRIP 0|1")
             return
+        self._reply("OK")
+
+    def _jaw(self, args: str) -> None:
+        try:
+            spread = self._number(args)
+        except ValueError:
+            self._err("BAD_CMD", "uzycie: JAW <rozstaw mm>")
+            return
+        if not 0 <= spread <= kin.JAW_MAX_SPREAD_MM:
+            self._err("JOINT_LIMIT", "rozstaw szczek poza zakresem")
+            return
+        self.jaw_spread = spread
         self._reply("OK")
 
     def _stop(self, now: float) -> None:
@@ -530,7 +598,8 @@ class SimulatedTransport:
 
 def list_serial_ports() -> List[dict]:
     """Lista dostepnych portow szeregowych + wirtualny port symulatora."""
-    ports = [{"device": SIM_PORT_NAME, "description": "Symulator robota (bez sprzetu)"}]
+    ports = [{"device": SIM_PORT_NAME, "description": "Symulator robota (bez sprzetu)"},
+             {"device": SIM_GRIPPER_PORT_NAME, "description": "Symulator z chwytakiem"}]
     try:
         from serial.tools import list_ports
 
@@ -544,6 +613,6 @@ def list_serial_ports() -> List[dict]:
 def open_transport(port: str):
     if not port or not str(port).strip():
         raise ValueError("nie wybrano portu szeregowego")
-    if port == SIM_PORT_NAME:
-        return SimulatedTransport()
+    if port in (SIM_PORT_NAME, SIM_GRIPPER_PORT_NAME):
+        return SimulatedTransport(gripper=port == SIM_GRIPPER_PORT_NAME)
     return SerialTransport(port)

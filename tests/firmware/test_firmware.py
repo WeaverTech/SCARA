@@ -6,6 +6,7 @@ wykrywa rozjazd miedzy nimi. Atrapa nie odtwarza rampy AccelStepper ani czasu;
 kompilacje na Mega 2560 robi osobne zadanie CI.
 """
 
+import random
 import re
 import subprocess
 import sys
@@ -29,7 +30,13 @@ CONTACT = {j1: min(c for c in row if c is not None)  # rama albo wozek
 LIMIT = YAML["kolizje"][1]["limit_J2_deg"]
 
 
+TOOL = YAML["narzedzie"]
+LOW = TOOL["nisko_nad_podstawa"]
+
+
 def build(out: Path, *defines: str) -> Path:
+    tool = "GRIPPER_MOUNTED=1" in defines
+    contact = TOOL["pierwszy_kontakt_J2_deg"] if tool else CONTACT
     drive, sw = YAML["naped"], YAML["krancowki"]
     steps = lambda ratio: 200 * 16 * ratio / 360  # noqa: E731
     machine = {
@@ -40,10 +47,15 @@ def build(out: Path, *defines: str) -> Path:
         "Y_STEPS_J2": steps(drive["J2"]["kolo_osi_z"] / drive["J2"]["kolo_silnika_z"]),
         "Y_STEPS_TOOL": steps(drive["J3"]["kolo_osi_z"] / drive["J3"]["kolo_silnika_z"]),
         "Y_STEPS_Z": drive["Z"]["kroki_na_mm"]["wartosc"],
+        "Y_L1": YAML["ramie"]["L1_mm"]["wartosc"],
+        "Y_L2": YAML["ramie"]["L2_mm"]["wartosc"],
+        "Y_LOW_Z": LOW["Z_prog_mm"],
+        "Y_LOW_X": LOW["zakaz_TCP"]["x_max"],
+        "Y_LOW_Y": LOW["zakaz_TCP"]["y_abs_max"],
     }
     cmd = ["g++", "-std=c++17", "-O1", "-Wall", "-I", str(HERE / "stubs"),
            *[f"-D{k}=({float(v)!r})" for k, v in machine.items()],
-           "-DY_CONTACT_ROWS=" + ",".join(f"{{{a},{b}}}" for a, b in sorted(CONTACT.items())),
+           "-DY_CONTACT_ROWS=" + ",".join(f"{{{a},{b}}}" for a, b in sorted(contact.items())),
            *[f"-D{d}" for d in defines], str(HERE / "host_main.cpp"), "-o", str(out)]
     subprocess.run(cmd, check=True)
     return out
@@ -52,6 +64,12 @@ def build(out: Path, *defines: str) -> Path:
 @pytest.fixture(scope="session")
 def firmware(tmp_path_factory):
     return build(tmp_path_factory.mktemp("fw") / "fw")
+
+
+@pytest.fixture(scope="session")
+def firmware_tool(tmp_path_factory):
+    """Ten sam szkic z GRIPPER_MOUNTED 1; model maszyny ma wtedy chwytak."""
+    return build(tmp_path_factory.mktemp("fw") / "fw_tool", "GRIPPER_MOUNTED=1")
 
 
 def run(binary, commands, start=(0, 0, 0), motor_j2=1):
@@ -367,19 +385,11 @@ def test_path_decisions_agree_with_firmware(firmware):
 
 
 # --------------------------------------------- symulator panelu == firmware
-def test_simulator_agrees_with_firmware(firmware):
+def agree(binary, sim, cmds):
     """Ten sam scenariusz: firmware i SimulatedTransport daja te same kody."""
-    cmds = ["HOME J1", "HOME", "JOG J2 -95", "JOG J1 0", "JOG J2 -98", "JOG J1 -86",
-            "JOG J2 0", "JOG J1 -100", "HOME J2", "ESTOP", "SETHOME", "JOGR J1 1",
-            "ENABLE", "SETHOME", "JOG J1 100",
-            "JOG J2 81", "JOG J2 80", "JOGR J2 1", "JOG Z -104.5", "JOG J1 0",
-            "MOVE X150 Y50 E1", "MOVE X-100 Y0", "HOME J1", "ESTOP", "HOME", "HOME Z",
-            "ENABLE", "SETHOME J1 ABC", "SETHOME J1 0", "JOG J1 NAN", "MOVE X150 YNAN",
-            "MOVE X150 Y50 ZABC", "JOGR J1 5X", "IK X1A Y5", "MOVE X150 Y50 TINF",
-            "HOME", "SETHOME", "HOME Z", "DISABLE", "JOGR Z 1", "?" + "X" * 100]
-    sim = transport.SimulatedTransport()
     for axis in (sim.j1, sim.j2, sim.z, sim.tool):
         axis.base_rate *= 1000
+    sim.homing_time = 0.01
     sim.read_line()
     got = []
     for cmd in cmds:
@@ -388,8 +398,35 @@ def test_simulator_agrees_with_firmware(firmware):
         while sim._any_moving() or sim._done_pending:
             sim.read_line(0.05)
     code = lambda line: " ".join(line.split()[:2]) if line.startswith("ERR") else "OK"  # noqa: E731
-    fw = replies(run(firmware, cmds))
+    fw = replies(run(binary, cmds))
     assert list(zip(cmds, map(code, got))) == list(zip(cmds, map(code, fw)))
+    return got, fw
+
+
+def test_simulator_agrees_with_firmware(firmware):
+    agree(firmware, transport.SimulatedTransport(), [
+        "HOME J1", "HOME", "JOG J2 -98", "JOG J1 0", "JOG J2 -98", "JOG J1 -86",
+        "JOG J2 0", "JOG J1 -100", "HOME J2", "ESTOP", "SETHOME", "JOGR J1 1",
+        "ENABLE", "SETHOME", "JOG J1 100",
+        "JOG J2 81", "JOG J2 80", "JOGR J2 1", "JOG Z -104.5", "JOG J1 0",
+        "MOVE X150 Y50 E1", "MOVE X-100 Y0", "HOME J1", "ESTOP", "HOME", "HOME Z",
+        "ENABLE", "SETHOME J1 ABC", "SETHOME J1 0", "JOG J1 NAN", "MOVE X150 YNAN",
+        "MOVE X150 Y50 ZABC", "JOGR J1 5X", "IK X1A Y5", "MOVE X150 Y50 TINF",
+        "HOME", "SETHOME", "HOME Z", "DISABLE", "JOGR Z 1", "?" + "X" * 100,
+        "JAW 12.5", "JAW 41", "JAW X", "GRIP 1", "GRIP 2", "ENABLE", "SETHOME", "JOG J1 0",
+        "JOG TOOL 170", "SETHOME TOOL", "JOG TOOL 11", "JOG TOOL -90", "JOGR TOOL 101"])
+
+
+def test_simulator_agrees_with_firmware_with_gripper(firmware_tool):
+    got, fw = agree(firmware_tool, transport.SimulatedTransport(gripper=True), [
+        "HOME J2", "HOME J1", "HOME", "STATUS", "JOG J1 30", "JOG J2 110", "JOG Z -100",
+        "JOG Z -87", "HOME", "HOME Z", "JOG J2 0", "JOG Z -100", "JOG J2 100", "JOGR J2 60",
+        "JOGR J2 -30", "MOVE X60 Y100 Z-95", "MOVE X60 Y100 Z0", "JOG Z -90", "JOG Z -80",
+        "HOME Z", "JOG J1 0", "JOG J2 0", "HOME J2", "JOG J1 100", "JOG J2 77", "JOG J2 76",
+        "SETHOME J1 0", "SETHOME J2 110", "SETHOME Z -100", "JOGR J2 -5", "JOGR Z 5", "JOGR Z -1"])
+    fields = lambda line: dict(t.split("=") for t in line.split() if "=" in t)  # noqa: E731
+    assert fields(got[3]).keys() == fields(fw[3]).keys()
+    assert float(fields(got[3])["Z"]) == float(fields(fw[3])["Z"]) == 0.0
 
 
 def test_geometry_sign_of_j2():
@@ -499,3 +536,228 @@ def test_real_limit_still_stops_quickly(firmware):
     assert "ERR LIMIT_HIT osie: Z" in out
     assert positions(out)[0][2] == pytest.approx(-105, abs=0.1)
     assert "HOMED=0" in replies(out)[-1]
+
+
+# ------------------------------------------------- chwytak (YAML: narzedzie)
+def no_contact(out):
+    return "#COLLISION" not in out and "#BASE_HIT" not in out and "#LOST_STEPS" not in out
+
+
+def test_gripper_constants_match_yaml(firmware_tool, constants):
+    out = subprocess.run([str(firmware_tool), "--constants"], capture_output=True,
+                         text=True, check=True).stdout
+    c = {k: float(v) for k, v in (line.rsplit(" ", 1) for line in out.splitlines())}
+    rows = {float(k[16:-1]): v for k, v in c.items() if k.startswith("COLLISION_TABLE[")}
+    assert rows == {float(k): float(v) for k, v in TOOL["limit_J2_deg"].items()}
+    assert dict(kin.TOOL_COLLISION_TABLE) == rows
+    for j1, limit in TOOL["limit_J2_deg"].items():
+        assert limit <= TOOL["pierwszy_kontakt_J2_deg"][j1] - 5
+        assert limit <= LIMIT[j1]                # z chwytakiem nigdy luzniej
+    assert (c["GRIPPER_MOUNTED"], constants["GRIPPER_MOUNTED"]) == (1, 0)
+    assert c["TOOL_LOW_Z_MM"] == LOW["Z_prog_mm"] == kin.TOOL_LOW_Z_MM
+    assert c["TOOL_LOW_X_MAX_MM"] == LOW["zakaz_TCP"]["x_max"] == kin.TOOL_LOW_X_MAX_MM
+    assert c["TOOL_LOW_Y_MAX_MM"] == LOW["zakaz_TCP"]["y_abs_max"] == kin.TOOL_LOW_Y_MAX_MM
+    assert c["JAW_MAX_SPREAD_MM"] == 2 * TOOL["szczeka_X_mm"]["max"] == kin.JAW_MAX_SPREAD_MM
+    assert c["JAW_MM_PER_DEG"] == pytest.approx(TOOL["serwo"]["mm_na_stopien"])
+    assert TOOL["bazowanie"]["kolejnosc"][:2] == ["Z", "Z_na_0"]
+    assert c["TOOL_HOMING_Z_MM"] == kin.TOOL_HOMING_Z_MM == 0
+    # Limity osi mieszcza sie w dopuszczalnym skrecie przewodow.
+    turn = YAML["przewody"]["max_obrot_od_zera_deg"]
+    assert c["TOOL_CABLE_MAX_DEG"] == turn["J3"] == kin.TOOL_CABLE_MAX_DEG
+    assert max(-c["J1_MIN_DEG"], c["J1_MAX_DEG"]) <= turn["J1"]
+    assert max(-c["J2_MIN_DEG"], c["J2_MAX_DEG"]) <= turn["J2"]
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+@pytest.mark.parametrize("j1, limit", [(60, 109), (85, 97), (90, 89), (97.5, 79), (105, 70)])
+def test_gripper_j2_limit(firmware_tool, sign, j1, limit):
+    s = sign
+    out = run(firmware_tool, ["HOME", "JOG J1 0", f"JOG J1 {j1 * s}", f"JOG J2 {limit * s}",
+                              f"JOG J2 {(limit + 0.5) * s}", "JOG J2 0", f"JOG J2 {-110 * s}"])
+    r = replies(out)
+    assert r[3] == "OK" and r[4].startswith("ERR EXCLUSION_ZONE")
+    assert r[5:] == ["OK", "OK"]
+    assert no_contact(out)
+
+
+@pytest.mark.parametrize("start", [(0, 0, 0), (45, -110, 150), (-45, 0, -80), (-30, 20, 20),
+                                   (-15, 0, -60)])
+def test_gripper_homing_order(firmware_tool, start):
+    """Z -> Z na 0 -> J2 -> J2 na 0 -> J1 (YAML: narzedzie.bazowanie.kolejnosc)."""
+    out = run(firmware_tool, ["HOME", "STATUS"], start)
+    assert replies(out)[0] == "OK"
+    assert no_contact(out)
+    moves = re.findall(r"#MOVE (\w+) ([+-])", out)
+    axes = [a for i, (a, _) in enumerate(moves) if i == 0 or moves[i - 1][0] != a]
+    assert axes == ["Z", "J2", "J1"]
+    assert [d for a, d in moves if a == "Z"][-1] == "+"   # ostatni ruch Z: w gore
+    j1, j2, z = positions(out)[0]
+    assert (j1, j2, z) == pytest.approx((-102, 0, 0), abs=0.1)
+
+
+@pytest.mark.parametrize("axis, moved", [("J2", (0, 0, 0)), ("J1", (-102, 0, 0))])
+def test_gripper_single_axis_homing_raises_z(firmware_tool, axis, moved):
+    out = run(firmware_tool, ["HOME", "JOG J1 0", "JOG Z -100", f"HOME {axis}"])
+    assert replies(out)[-1] == "OK"
+    assert positions(out)[-1] == pytest.approx(moved, abs=0.1)
+    assert no_contact(out)
+
+
+def test_gripper_homing_j2_needs_known_z(firmware_tool, firmware):
+    for cmd in ("HOME J2", "HOME J1"):
+        assert replies(run(firmware_tool, [cmd]))[0].startswith("ERR NOT_HOMED")
+    assert replies(run(firmware, ["HOME J2"]))[0] == "OK"      # bez chwytaka jak dotad
+
+
+def test_gripper_homing_refused_with_folded_arm(firmware_tool):
+    """Z zjechaloby palcami na podstawe."""
+    out = run(firmware_tool, ["HOME", "JOG J1 30", "JOG J2 110", "HOME", "HOME Z",
+                              "JOG J2 0", "HOME"])
+    r = replies(out)
+    assert r[3].startswith("ERR HOMING_FAIL") and r[4].startswith("ERR HOMING_FAIL")
+    assert r[6] == "OK" and no_contact(out)
+
+
+def test_machine_model_detects_base_hit(firmware_tool):
+    """Kontrola samego testu: jog przed bazowaniem nie ma limitow i uderza."""
+    assert "#BASE_HIT" in run(firmware_tool, ["JOGR Z -20"], start=(30, 110, -80))
+
+
+def test_low_zone_over_base(firmware_tool, firmware):
+    x, y = kin.forward(30, 110)
+    cmds = ["HOME", "JOG J1 30", "JOG J2 110", "JOG Z -88", "JOG Z -88.5",
+            "JOG Z 0", "JOG J2 0", "JOG Z -100", "JOG J2 110",
+            f"MOVE X{x:.2f} Y{y:.2f} Z0", "JOG J2 30", "JOG Z 0"]
+    out = run(firmware_tool, cmds)
+    r = replies(out)
+    bad = [i for i, x in enumerate(r) if x.startswith("ERR EXCLUSION_ZONE")]
+    # 9: cel wysoko, ale Z moze nie zdazyc podniesc sie przed J2.
+    assert bad == [4, 8, 9]
+    assert all(x.startswith("OK") for i, x in enumerate(r) if i not in bad)
+    assert no_contact(out)
+    assert all(x.startswith("OK") for x in replies(run(firmware, cmds)))   # bez chwytaka
+
+
+def test_gripper_random_moves_never_touch(firmware_tool):
+    """300 losowych MOVE/JOG, polowa nisko: nic nie dotyka ramy ani podstawy."""
+    rng = random.Random(4)
+    cmds = ["HOME", "JOG J1 0"]
+    for _ in range(300):
+        z = rng.choice((rng.uniform(-104, -86), rng.uniform(-104, 160)))
+        if rng.random() < 0.6:
+            j2 = rng.uniform(-114, 117)
+            x, y = kin.forward(rng.uniform(-105, 107), j2)
+            cmds.append(f"MOVE X{x:.2f} Y{y:.2f} Z{z:.2f} E{int(j2 > 0)}")
+        else:
+            cmds.append(rng.choice((f"JOG J1 {rng.uniform(-105, 107):.2f}",
+                                    f"JOG J2 {rng.uniform(-114, 117):.2f}", f"JOG Z {z:.2f}")))
+    out = run(firmware_tool, cmds)
+    r = replies(out)
+    assert no_contact(out)
+    assert sum(x.startswith("OK") for x in r) > 60
+    assert sum("podstawe" in x for x in r) > 10
+
+
+def test_base_check_against_brute_force():
+    """Podzial zakresu katow nie przepuszcza niczego, co znajdzie gesta siatka."""
+    rng = random.Random(1)
+    hits = blocked = 0
+    for _ in range(400):
+        a = (rng.uniform(-105, 107), rng.uniform(-114, 117), -95)
+        b = (a[0] + rng.uniform(-60, 60), a[1] + rng.uniform(-60, 60), -95)
+        brute = min(kin.tcp_distance_to_base(a[0] + (b[0] - a[0]) * u / 25,
+                                             a[1] + (b[1] - a[1]) * v / 25)
+                    for u in range(26) for v in range(26))
+        got = kin.path_hits_base(a, b)
+        blocked += got
+        hits += brute <= 0
+        assert got or brute > 0                    # nigdy nie przepuszcza
+        assert not got or brute < 8                # i nie blokuje na wyrost
+    assert 0 < hits <= blocked < 400
+
+
+# ----------------------------------------------------------- przewod J3
+def test_j3_cable_limit_survives_rezeroing(firmware):
+    out = run(firmware, ["SETHOME", "JOG J1 0", "JOG TOOL 170", "SETHOME TOOL", "STATUS",
+                         "JOG TOOL 10", "JOG TOOL 11", "JOGR TOOL 1", "SETHOME",
+                         "JOGR TOOL 5", "JOG TOOL -180", "JOGR TOOL -1"])
+    r = replies(out)
+    assert "TOOL=0.000" in r[4] and "TWIST=170.0" in r[4]
+    assert r[5] == "OK"
+    for i in (6, 7, 9, 11):
+        assert r[i].startswith("ERR JOINT_LIMIT"), i
+    assert r[10] == "OK"
+    twist = [s[3] / kin.STEPS_PER_DEG_TOOL for s in motor_steps(out)]
+    assert max(map(abs, twist)) <= 180.05
+
+
+def test_j3_limit_in_move_after_rezeroing(firmware):
+    out = run(firmware, ["SETHOME", "JOG J1 0", "JOG TOOL -90", "SETHOME TOOL 0",
+                         "MOVE X200 Y50 T-91", "MOVE X200 Y50 T-90", "MOVE X200 Y50 T180"])
+    r = replies(out)
+    assert r[4].startswith("ERR JOINT_LIMIT")
+    assert positions(out)[4] == positions(out)[3]
+    assert r[5].startswith("OK") and r[6].startswith("OK")
+
+
+# -------------------------------------------------------------- szczeki
+def servo_deg(out):
+    return [(int(us) - 544) * 180 / 1856 for us in re.findall(r"#SERVO (\d+)", out)]
+
+
+def test_jaw_spread_in_mm(firmware):
+    spreads = (0, 40, 20, 12.5)
+    out = run(firmware, [f"JAW {s}" for s in spreads] + ["GRIP 1", "GRIP 0", "STATUS"])
+    deg = servo_deg(out)
+    assert deg[0] == pytest.approx(deg[2], abs=0.01)       # start: otwarte
+    closed = deg[1]
+    for s, d in zip(spreads, deg[1:]):
+        assert (d - closed) * TOOL["serwo"]["mm_na_stopien"] * 2 == pytest.approx(s, abs=0.05)
+    assert deg[2] - closed == pytest.approx(TOOL["serwo"]["zakres_deg"], abs=0.3)
+    assert deg[5:] == pytest.approx([deg[1], deg[2]])      # GRIP 1 = 0 mm, GRIP 0 = 40 mm
+    assert all(0 <= d <= 180 for d in deg)
+    assert replies(out)[-1].endswith("GRIP=0 JAW=40.0")
+
+
+@pytest.mark.parametrize("cmd, code", [("JAW 40.5", "JOINT_LIMIT"), ("JAW -1", "JOINT_LIMIT"),
+                                       ("JAW NAN", "BAD_CMD"), ("JAW ", "BAD_CMD")])
+def test_jaw_rejects_bad_values(firmware, cmd, code):
+    out = run(firmware, [cmd])
+    assert replies(out)[0].startswith(f"ERR {code}")
+    assert len(servo_deg(out)) == 1                        # tylko ustawienie przy starcie
+
+
+def test_jaw_works_during_motion(firmware):
+    out = run(firmware, ["SETHOME", "JOG J1 0", "@J1=-50 JAW 10"])
+    assert "ERR" not in out and "DONE" in out
+
+
+# ---------------------------------------------------- Z pod pradem (P8)
+def enabled(out):
+    return re.findall(r"EN=(\d{4})", out)                  # J1, J2, Z, TOOL
+
+
+def test_z_stays_powered_after_estop(firmware):
+    out = run(firmware, ["SETHOME", "JOG Z 50", "@Z=0 ESTOP", "JOGR Z 1", "ENABLE",
+                         "JOGR Z 1", "DISABLE"])
+    en = enabled(out)
+    assert en[1] == "0010"
+    assert positions(out)[1][2] == pytest.approx(0, abs=0.1)
+    assert replies(out)[2].startswith("ERR AXIS_DISABLED")
+    assert en[3:] == ["1111", "1111", "0000"]              # DISABLE odlacza takze Z
+
+
+def test_z_stays_powered_after_limit_hit(firmware):
+    out = run(firmware, ["JOGR J2 -50"], start=(0, -100, 0))
+    assert "ERR LIMIT_HIT osie: J2" in out
+    assert enabled(out) == ["0010"]
+
+
+def test_z_stays_powered_after_estop_in_homing(firmware):
+    out = run(firmware, ["HOME", "@Z=-50 ESTOP"])
+    assert enabled(out) == ["0010"]
+
+
+def test_version_reports_gripper(firmware, firmware_tool):
+    assert replies(run(firmware, ["VERSION"])) == ["OK SCARA-FW 2.3 GRIPPER=0"]
+    assert replies(run(firmware_tool, ["VERSION"])) == ["OK SCARA-FW 2.3 GRIPPER=1"]

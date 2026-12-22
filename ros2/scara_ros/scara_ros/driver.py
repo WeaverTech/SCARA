@@ -11,7 +11,8 @@ Subskrybuje:
 Serwisy:
   ~/home                  std_srvs/Trigger        homing na krancowkach (HOME)
   ~/set_home              std_srvs/Trigger        homing reczny (SETHOME): J1 i Z na krancowkach, J2 wyprostowane
-  ~/grip                  std_srvs/SetBool        gripper: true = zamkniety
+  ~/grip                  std_srvs/SetBool        chwytak: true = zamkniety
+  ~/jaw                   std_msgs/Float64        subskrypcja: rozstaw szczek [m]
   ~/stop                  std_srvs/Trigger        STOP (dziala takze w trakcie ~/home)
   ~/estop                 std_srvs/Trigger        ESTOP: natychmiast + odlaczenie sterownikow
   ~/enable                std_srvs/Trigger        ENABLE: zalaczenie sterownikow po ESTOP
@@ -31,19 +32,20 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
-from std_msgs.msg import String
+from std_msgs.msg import Float64, String
 from std_srvs.srv import SetBool, Trigger
 
 from .protocol import JOINT_NAMES, FirmwareError, LineClient, format_move
 
 SIM_PORT = "sim"
+SIM_GRIPPER_PORT = "sim-chwytak"
 
 
 def make_transport(port: str, baud: int):
     """Prawdziwy port albo symulator protokolu z webapp/backend/transport.py."""
-    if port == SIM_PORT:
+    if port in (SIM_PORT, SIM_GRIPPER_PORT):
         from .sim_backend.transport import SimulatedTransport
-        return SimulatedTransport()
+        return SimulatedTransport(gripper=port == SIM_GRIPPER_PORT)
     from .sim_backend.transport import SerialTransport
     return SerialTransport(port, baud)
 
@@ -65,6 +67,7 @@ class ScaraDriver(Node):
         self.get_logger().info(f"Polaczono z {port}: {version}")
 
         self.create_subscription(Point, "~/move_to", self._on_move_to, 10)
+        self.create_subscription(Float64, "~/jaw", self._on_jaw, 10)
         self.create_service(Trigger, "~/home", self._on_home)
         self.create_service(Trigger, "~/set_home", self._on_set_home)
         self.create_service(SetBool, "~/grip", self._on_grip)
@@ -105,6 +108,12 @@ class ScaraDriver(Node):
         try:
             reply = self._client.command(cmd)
             self.get_logger().info(f"{cmd} -> {reply}")
+        except FirmwareError as exc:
+            self._report_error(exc)
+
+    def _on_jaw(self, msg: Float64) -> None:
+        try:
+            self._client.command(f"JAW {msg.data * 1000.0:.2f}")
         except FirmwareError as exc:
             self._report_error(exc)
 

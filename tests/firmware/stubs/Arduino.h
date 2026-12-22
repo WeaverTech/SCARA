@@ -34,6 +34,7 @@ struct SerialStub {
   void print(int v) { printf("%d", v); }
   void print(double v, int digits) { printf("%.*f", digits, v); }
   template <class T> void println(T v) { print(v); puts(""); }
+  void println() { puts(""); }
   void println(double v, int digits) { print(v, digits); puts(""); }
 };
 extern SerialStub Serial;

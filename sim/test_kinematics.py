@@ -83,6 +83,18 @@ def test_collision_zone_from_yaml(kin):
     assert not kin.path_hits_collision_zone(q(40, 0), q(0, 110))
 
 
+def test_gripper_limits():
+    """Z chwytakiem: limity z sekcji narzedzie i zakaz nisko nad podstawa."""
+    q = lambda j1, j2, z=0.0: JointState(  # noqa: E731
+        theta1=math.radians(j1), theta2=math.radians(j2), z=z)
+    bare, tool = ScaraKinematics(), ScaraKinematics(tool=True)
+    assert not bare.in_collision_zone(q(100, 79)) and tool.in_collision_zone(q(100, 79))
+    assert not tool.in_collision_zone(q(100, 75))
+    for z, hit in ((-0.095, True), (0.0, False)):
+        assert not bare.path_hits_collision_zone(q(30, 0, z), q(30, 110, z))
+        assert tool.path_hits_collision_zone(q(30, 0, z), q(30, 110, z)) == hit
+
+
 def test_column_exclusion_zone():
     kin = ScaraKinematics()
     # Punkt w srodku kolumny (x = -z_offset) - zabroniony.

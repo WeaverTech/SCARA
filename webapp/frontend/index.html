@@ -127,7 +127,8 @@ input[type=range] { accent-color: var(--accent); }
   <span id="conn-hint" style="color:var(--muted);font-size:12px;max-width:280px"></span>
   <span class="badge" id="badge-homed">HOMED: NIE</span>
   <span class="badge" id="badge-state">—</span>
-  <span class="badge" id="badge-grip">GRIPPER: OTWARTY</span>
+  <span class="badge" id="badge-grip">SZCZĘKI: —</span>
+  <span class="badge" id="badge-tool" title="GRIPPER_MOUNTED w src/main/config.h: limity i bazowanie dla chwytaka">CHWYTAK: —</span>
   <div class="speed-wrap">
     <span style="color:var(--muted);font-size:12px">Prędkość</span>
     <input type="range" id="speed-slider" min="10" max="100" value="100" step="5">
@@ -187,9 +188,11 @@ input[type=range] { accent-color: var(--accent); }
     </div>
 
     <div class="subsection inline">
-      <b>Gripper:</b>
+      <b>Chwytak:</b>
       <button id="btn-grip-open">Otwórz</button>
       <button id="btn-grip-close">Zamknij</button>
+      <input type="number" id="jaw-spread" min="0" max="40" step="0.5" value="20" title="rozstaw szczęk [mm]">
+      <button id="btn-jaw">Ustaw mm</button>
     </div>
 
     <div class="subsection">
@@ -253,8 +256,9 @@ input[type=range] { accent-color: var(--accent); }
         <option value="move_linear">Ruch liniowy do punktu</option>
         <option value="move_z">Z do wysokości [mm]</option>
         <option value="tool">TOOL do kąta [°]</option>
-        <option value="grip_close">Gripper: zamknij</option>
-        <option value="grip_open">Gripper: otwórz</option>
+        <option value="grip_close">Chwytak: zamknij</option>
+        <option value="grip_open">Chwytak: otwórz</option>
+        <option value="jaw">Chwytak: rozstaw [mm]</option>
         <option value="wait">Czekaj [s]</option>
       </select>
       <select id="step-point" style="display:none"></select>

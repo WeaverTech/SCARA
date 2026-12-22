@@ -138,12 +138,18 @@ function updateReadouts() {
   $("val-y").textContent = fmt(s.y) + " mm";
   $("ro-x").textContent = fmt(s.x, 2); $("ro-y").textContent = fmt(s.y, 2);
   $("ro-z").textContent = fmt(s.z, 2); $("ro-j1").textContent = fmt(s.j1, 2);
-  $("ro-j2").textContent = fmt(s.j2, 2); $("ro-tool").textContent = fmt(s.tool, 2);
+  $("ro-j2").textContent = fmt(s.j2, 2); 
+  // Po SETHOME TOOL skret przewodu J3 jest inny niz kat osi.
+  $("ro-tool").textContent = fmt(s.tool, 2)
+    + (s.twist !== undefined && s.twist !== s.tool ? ` (przewód ${fmt(s.twist)})` : "");
   $("badge-homed").textContent = "HOMED: " + (s.homed ? "TAK" : "NIE");
   $("badge-homed").className = "badge" + (s.homed ? " on" : " warn");
   $("badge-state").textContent = s.state || "—";
   $("badge-state").className = "badge" + (s.state === "MOVING" ? " warn" : "");
-  $("badge-grip").textContent = "GRIPPER: " + (s.grip ? "ZAMKNIĘTY" : "OTWARTY");
+  $("badge-grip").textContent = "SZCZĘKI: " + (s.jaw == null ? "—" : fmt(s.jaw) + " mm");
+  $("badge-tool").textContent = "CHWYTAK: "
+    + (s.tool_mounted === undefined ? "—" : s.tool_mounted ? "ZAŁOŻONY" : "BRAK");
+  $("badge-tool").className = "badge" + (s.tool_mounted ? " on" : "");
   if (s.speed !== undefined && document.activeElement !== $("speed-slider")) {
     $("speed-slider").value = s.speed;
     $("speed-value").textContent = s.speed + "%";
@@ -239,12 +245,12 @@ async function refreshPorts() {
     sel.value = prev;
   } else {
     // Preferuj prawdziwy port COM/tty nad symulatorem, jesli jest.
-    const hw = [...sel.options].find(o => o.value !== "sim");
+    const hw = [...sel.options].find(o => !o.value.startsWith("sim"));
     if (hw) sel.value = hw.value;
   }
   const hint = $("conn-hint");
   if (hint) {
-    const hwCount = ports.filter(p => p.device !== "sim").length;
+    const hwCount = ports.filter(p => !p.device.startsWith("sim")).length;
     hint.textContent = hwCount
       ? "Zamknij Serial Monitor w Arduino IDE przed Połącz"
       : "Brak portów USB — podłącz Mega albo użyj sim";
@@ -301,13 +307,15 @@ $("btn-home").onclick = () => guarded(async () => {
 $("btn-stop").onclick = () => guarded(() => api("/api/stop", "POST"));
 $("btn-estop").onclick = () => guarded(async () => {
   await api("/api/estop", "POST");
-  toast("E-STOP: sterowniki odłączone, wymagany HOME");
+  toast("E-STOP: silniki J1, J2, TOOL odłączone, Z trzyma. Wymagany HOME");
 });
 $("btn-enable").onclick = () => guarded(async () => {
   await api("/api/enable", "POST");
   toast("Silniki załączone — pozycja nadal wymaga HOME", true);
 });
 $("btn-grip-open").onclick = () => guarded(() => api("/api/grip", "POST", { closed: false }));
+$("btn-jaw").onclick = () => guarded(() =>
+  api("/api/jaw", "POST", { spread: parseFloat($("jaw-spread").value) }));
 $("btn-grip-close").onclick = () => guarded(() => api("/api/grip", "POST", { closed: true }));
 
 $("btn-sethome-all").onclick = () => guarded(async () => {
@@ -367,7 +375,8 @@ const STEP_LABELS = {
   move_linear: p => `Ruch liniowy do "${p.point}"`,
   move_z: p => `Z do ${p.value} mm`,
   tool: p => `TOOL do ${p.value}°`,
-  grip: p => p.value ? "Gripper: zamknij" : "Gripper: otwórz",
+  grip: p => p.value ? "Chwytak: zamknij" : "Chwytak: otwórz",
+  jaw: p => `Chwytak: rozstaw ${p.value} mm`,
   wait: p => `Czekaj ${p.value} s`,
 };
 
@@ -384,7 +393,7 @@ function updateStepPointSelect() {
 $("step-type").onchange = () => {
   const t = $("step-type").value;
   $("step-point").style.display = (t === "move_joint" || t === "move_linear") ? "" : "none";
-  $("step-value").style.display = (t === "move_z" || t === "tool" || t === "wait") ? "" : "none";
+  $("step-value").style.display = ["move_z", "tool", "wait", "jaw"].includes(t) ? "" : "none";
 };
 
 $("btn-add-step").onclick = () => {
@@ -513,6 +522,7 @@ $("raw-cmd").addEventListener("keydown", e => {
     const g = await api("/api/geometry");
     VIZ.configure(g);
     robotGeometry = g;
+    $("jaw-spread").max = g.jaw_max;
     $("sethome-pose").textContent =
       `J1 = ${g.sethome.j1}°, J2 = ${g.sethome.j2}° (ramię wyprostowane), Z = ${g.sethome.z} mm`;
     $("sethome-j2").textContent = `${g.home_j2}°`;
