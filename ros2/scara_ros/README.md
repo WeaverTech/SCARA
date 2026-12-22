@@ -11,9 +11,9 @@ Node `scara_driver` łączy firmware SCARA-FW 2.2 z ROS 2. Nie zmienia ani firmw
 | `/joint_states` | `sensor_msgs/JointState` | `z_lift` [m], `shoulder`, `elbow`, `tool` [rad], nazwy jak w `sim/scara.urdf`; odpytywanie `STATUS` z częstotliwością `rate_hz` |
 | `~/state` | `std_msgs/String` | `IDLE`, `MOVING`, `HOMING`, `NOT_HOMED`, `ERROR` |
 | `~/last_error` | `std_msgs/String` | ostatni błąd firmware, np. `OUT_OF_REACH: punkt poza zasiegiem ramienia` |
-| `~/move_to` | `geometry_msgs/Point` (sub) | cel TCP w układzie barku: `x`, `y` [m], `z` = skok osi Z [m]; IK liczy firmware (`MOVE`) |
-| `~/home` | `std_srvs/Trigger` | `HOME` na krańcówkach (blokujący, do 180 s) |
-| `~/set_home` | `std_srvs/Trigger` | `SETHOME`: bieżąca pozycja = pozycja krańcowa z `config.h` |
+| `~/move_to` | `geometry_msgs/Point` (sub) | cel TCP w układzie barku: `x`, `y` [m], `z` = oś Z [m], 0 = pozycja 0 modelu (zakres −0.104…0.162); IK liczy firmware (`MOVE`) |
+| `~/home` | `std_srvs/Trigger` | `HOME` na krańcówkach (blokujący, do 300 s) |
+| `~/set_home` | `std_srvs/Trigger` | `SETHOME`: J1 i Z stoją na krańcówkach, J2 wyprostowane |
 | `~/grip` | `std_srvs/SetBool` | `GRIP 1/0` |
 | `~/stop` | `std_srvs/Trigger` | `STOP` |
 
@@ -25,7 +25,7 @@ Ubuntu 24.04 + ROS 2 Jazzy, z katalogu głównego repo:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-sudo apt install python3-serial ros-jazzy-robot-state-publisher ros-jazzy-rosbag2-storage-mcap
+sudo apt install python3-serial python3-yaml ros-jazzy-robot-state-publisher ros-jazzy-rosbag2-storage-mcap
 colcon build --base-paths ros2
 source install/setup.bash
 

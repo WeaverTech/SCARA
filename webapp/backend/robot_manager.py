@@ -29,7 +29,8 @@ from .transport import open_transport
 
 STATUS_POLL_INTERVAL = 0.1
 DEFAULT_CMD_TIMEOUT = 5.0
-HOME_TIMEOUT = 180.0
+# Najgorszy przypadek (Z 271 mm przy 2 mm/s + J2 + J1) to ok. 4 min.
+HOME_TIMEOUT = 300.0
 MOTION_TIMEOUT = 300.0
 # Arduino Mega: DTR reset + bootloader zajmuje ~1-2 s zanim pojawi sie READY.
 READY_TIMEOUT = 5.0
@@ -409,7 +410,8 @@ class RobotManager:
         x0, y0, z0 = current["x"], current["y"], current["z"]
         try:
             segments = linear_path(x0, y0, x, y, z0=z0, z1=z,
-                                   elbow_up=elbow_up)
+                                   elbow_up=elbow_up,
+                                   start_joints=(current["j1"], current["j2"]))
         except PathError as exc:
             raise RobotError(exc.code, str(exc))
         for i, seg in enumerate(segments):

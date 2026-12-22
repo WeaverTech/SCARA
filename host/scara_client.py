@@ -135,8 +135,8 @@ class ScaraClient:
             tool=float(fields["TOOL"]),
         )
 
-    def home(self, axis: Optional[str] = None, timeout: float = 180.0) -> None:
-        """Homing wszystkich osi (Z -> J1 -> J2) albo jednej ('J1'|'J2'|'Z')."""
+    def home(self, axis: Optional[str] = None, timeout: float = 300.0) -> None:
+        """Homing wszystkich osi (Z -> J2 -> J2 na 0 -> J1) albo jednej ('J1'|'J2'|'Z')."""
         cmd = "HOME" if axis is None else f"HOME {axis.upper()}"
         self._command(cmd, move_timeout=timeout)
 
@@ -184,8 +184,8 @@ class ScaraClient:
                  value: Optional[float] = None) -> None:
         """Homing reczny: biezaca pozycja = pozycja krancowa z config.h.
 
-        Bez argumentow ustawia wszystkie osie (robot musi fizycznie stac
-        w pozycjach krancowych). Z argumentem - jedna os, opcjonalnie
+        Bez argumentow ustawia wszystkie osie (J1 i Z musza stac na
+        krancowkach, a J2 byc wyprostowane = 0). Z argumentem - jedna os, opcjonalnie
         z podana wartoscia zamiast domyslnej krancowej.
         """
         cmd = "SETHOME"

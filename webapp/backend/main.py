@@ -25,7 +25,7 @@ from .models import (ConnectRequest, GripRequest, HomeRequest,
                      Program, RawCommandRequest, SetHomeRequest, SpeedRequest)
 from .robot_manager import RobotError, RobotManager
 from .storage import Storage
-from .transport import list_serial_ports
+from .transport import J2_SETHOME_ALL_DEG, list_serial_ports
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
@@ -192,13 +192,27 @@ def api_command(req: RawCommandRequest):
     return {"ok": True, "reply": reply}
 
 
+@app.get("/api/geometry")
+def api_geometry():
+    """Stale do wizualizacji i opisow w GUI (z config/geometria_robota.yaml)."""
+    return {
+        "l1": kin.ARM_L1_MM, "l2": kin.ARM_L2_MM,
+        "column_x": -kin.Z_AXIS_OFFSET_MM, "exclusion_r": kin.Z_COL_EXCLUSION_R,
+        "sethome": {"j1": kin.J1_HOME_POS_DEG, "j2": J2_SETHOME_ALL_DEG,
+                    "z": kin.Z_HOME_POS_MM},
+        "home_j2": kin.J2_HOME_POS_DEG,
+    }
+
+
 @app.get("/api/ik")
 def api_ik(x: float, y: float, elbow_up: bool = True):
     ik = kin.inverse(x, y, elbow_up)
     if ik is None:
         return {"reachable": False}
     j1, j2 = ik
-    ok = kin.joints_within_limits(j1, j2) and not kin.in_column_exclusion(x, y)
+    ok = (kin.joints_within_limits(j1, j2)
+          and not kin.in_column_exclusion(x, y)
+          and not kin.in_collision_zone(j1, j2))
     return {"reachable": ok, "j1": j1, "j2": j2}
 
 

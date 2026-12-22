@@ -59,7 +59,7 @@ def test_client_against_simulator():
     assert err.value.code == "NOT_HOMED"
 
     client.command("SETHOME")
-    reply = client.command(format_move(150, 50, 10))
+    reply = client.command(format_move(150, 50, -95))
     assert "J1=" in reply and "J2=" in reply
 
     deadline = time.monotonic() + 30
@@ -69,7 +69,7 @@ def test_client_against_simulator():
     assert st.state == "IDLE"
     assert st.x_mm == pytest.approx(150.0, abs=0.01)
     assert st.y_mm == pytest.approx(50.0, abs=0.01)
-    assert st.z_mm == pytest.approx(10.0, abs=0.01)
+    assert st.z_mm == pytest.approx(-95.0, abs=0.01)
 
 
 def test_client_reports_firmware_errors():

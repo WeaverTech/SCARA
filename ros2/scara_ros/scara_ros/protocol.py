@@ -43,7 +43,7 @@ class Status:
     homed: bool
     x_mm: float     # TCP w ukladzie barku
     y_mm: float
-    z_mm: float     # skok osi Z (0 = dol zakresu)
+    z_mm: float     # os Z (0 = pozycja 0 modelu, nie dol zakresu)
     j1_deg: float
     j2_deg: float
     tool_deg: float

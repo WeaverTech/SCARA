@@ -16,7 +16,7 @@ from geometry_msgs.msg import Point
 from sensor_msgs.msg import JointState
 from std_srvs.srv import SetBool, Trigger
 
-L1_MM, L2_MM = 139.928, 140.0
+L1_MM, L2_MM = 139.93, 140.0  # YAML: ramie.L1_mm, ramie.L2_mm
 
 
 @pytest.mark.launch_test

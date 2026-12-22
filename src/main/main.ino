@@ -9,9 +9,9 @@
 // ----------------------------------------------------------------------------
 //  Osie:
 //    J1   - bark   (cykloidalna 20:1), krancowka na pinie 2 (INT)
-//    J2   - lokiec (cykloidalna 14:1), krancowka na pinie 3 (INT)
+//    J2   - lokiec (pasek GT2 60/16),  krancowka na pinie 3 (INT)
 //    Z    - sruba napedowa,            krancowka na pinie 18 (INT)
-//    TOOL - efektor (pasek GT2), bez krancowki (zero programowe)
+//    TOOL - efektor (pasek GT2 60/16), bez krancowki (zero programowe)
 //
 //  Protokol szeregowy (115200, linie zakonczone '\n') dla hosta Python:
 //    Kazda komenda otrzymuje dokladnie jedna linie odpowiedzi:
@@ -23,10 +23,11 @@
 //    VERSION                     -> OK <FW_VERSION>   (config.h, obecnie SCARA-FW 2.2)
 //    STATUS                      -> OK STATE=<IDLE|MOVING|HOMING> HOMED=<0|1>
 //                                      X=.. Y=.. Z=.. J1=.. J2=.. TOOL=..
-//    HOME                        homing wszystkich osi (Z -> J1 -> J2)
-//    HOME J1|J2|Z                homing jednej osi
+//    HOME                        homing wszystkich osi (Z -> J2 -> J2 na 0 -> J1)
+//    HOME J1|J2|Z                homing jednej osi (po HOME J2 lokiec wraca na 0;
+//                                HOME J1 wymaga wczesniejszego HOME J2)
 //    SETHOME                     homing reczny: biezaca pozycja wszystkich osi
-//                                = pozycje krancowe z config.h (J1/J2/Z) i 0
+//                                = krancowki J1 i Z, J2 wyprostowane (0) i 0
 //                                dla TOOL; osie oznaczane jako "homed"
 //    SETHOME J1|J2|Z|TOOL [wart] homing reczny jednej osi; opcjonalna wartosc
 //                                nadpisuje domyslna pozycje krancowa
@@ -45,6 +46,8 @@
 //
 //  Kody bledow: BAD_CMD, NOT_HOMED, OUT_OF_REACH, EXCLUSION_ZONE,
 //               JOINT_LIMIT, BUSY, LIMIT_HIT, HOMING_FAIL, AXIS_DISABLED
+//  EXCLUSION_ZONE obejmuje tez strefe kolizji J1-J2 (czlon 2 / wozek Z).
+//  Ruch, ktory by w nia wszedl, jest odrzucany w calosci, nigdy przycinany.
 // ============================================================================
 
 AccelStepper axisJ1(AccelStepper::DRIVER, PIN_J1_STEP, PIN_J1_DIR);
@@ -62,6 +65,9 @@ State state = State::IDLE;
 bool homedJ1 = false;
 bool homedJ2 = false;
 bool homedZ = false;
+// J1 mialo juz odniesienie od wlaczenia zasilania, wiec licznik krokow jest dobrym
+// oszacowaniem pozycji nawet po ESTOP / LIMIT_HIT (gdy homedJ1 = false).
+bool j1Referenced = false;
 bool motionDoneReported = true;
 
 // Flagi ustawiane w ISR krancowek. Poza homingiem trafienie krancowki
@@ -167,6 +173,39 @@ bool jointsWithinLimits(float j1Deg, float j2Deg) {
   return true;
 }
 
+// Strefa kolizji J1-J2: czlon 2 zlozony w strone wozka Z przy skreconym barku.
+bool inCollisionZone(float j1Deg, float j2Deg) {
+  if (!ELBOW_PRESENT) return false;
+  if ((j1Deg > 0.0f) != (j2Deg > 0.0f)) return false;  // J2 skierowane od wozka
+  const float a1 = fabsf(j1Deg);
+  const float a2 = fabsf(j2Deg);
+  if (a1 > COLLISION_J1_DEG + COLLISION_EPS_DEG)
+    return a2 > COLLISION_J2_MAX_DEG + COLLISION_EPS_DEG;
+  if (a1 > COLLISION_J1_NEAR_DEG + COLLISION_EPS_DEG)
+    return a2 > COLLISION_J2_NEAR_MAX_DEG + COLLISION_EPS_DEG;
+  return false;
+}
+
+// Czy ruch z biezacej pozycji do (j1, j2) moze przejsc przez strefe kolizji.
+// Osie nie sa zsynchronizowane, wiec sprawdzamy najgorsza kombinacje katow
+// z calego prostokata start-cel, a nie tylko punkt koncowy.
+bool pathHitsCollisionZone(float j1Deg, float j2Deg) {
+  const float s1 = j1Degrees(), s2 = j2Degrees();
+  if (inCollisionZone(j1Deg, j2Deg)) return true;
+  const float hi1 = max(s1, j1Deg), hi2 = max(s2, j2Deg);
+  const float lo1 = min(s1, j1Deg), lo2 = min(s2, j2Deg);
+  // Naroznik rowny pozycji startowej = ruch wylacznie na zewnatrz strefy.
+  const bool hiIsStart = (hi1 == s1 && hi2 == s2);
+  const bool loIsStart = (lo1 == s1 && lo2 == s2);
+  return (!hiIsStart && inCollisionZone(hi1, hi2)) ||
+         (!loIsStart && inCollisionZone(lo1, lo2));
+}
+
+void sendCollisionErr() {
+  sendErr(F("EXCLUSION_ZONE"),
+          F("kolizja J1-J2 z wozkiem Z na trasie - najpierw wyprostuj J2 albo zmniejsz |J1|"));
+}
+
 // --------------------------------------------------------------- ruch
 void enableAll() {
   axisJ1.enableOutputs();
@@ -209,36 +248,39 @@ void runAllAxes() {
 }
 
 // ------------------------------------------------------------- homing
+void runToTarget(AccelStepper& axis) {
+  while (axis.distanceToGo() != 0) axis.run();
+}
+
 // Sekwencja: szybki najazd -> odjazd -> wolny najazd (latch) -> zero osi.
 bool homeAxisBlocking(AccelStepper& axis, uint8_t limitPin, int8_t dir,
-                      long homeSteps, float restoreSpeed) {
+                      long homeSteps, long travelSteps, long backoffSteps,
+                      float seekSpeed, float latchSpeed, float restoreSpeed) {
   limitMonitoringEnabled = false;  // ISR nie moze przerywac homingu
 
-  const float savedSpeed = restoreSpeed;
-
   // Faza 1: szybki najazd na krancowke.
-  axis.setMaxSpeed(HOMING_SEEK_SPEED);
-  axis.move((long)dir * HOMING_MAX_TRAVEL_STEPS);
+  axis.setMaxSpeed(seekSpeed);
+  axis.move((long)dir * travelSteps);
   while (!limitPressed(limitPin)) {
     if (axis.distanceToGo() == 0) {
-      axis.setMaxSpeed(savedSpeed);
+      axis.setMaxSpeed(restoreSpeed);
       return false;  // przejechano caly zakres bez trafienia
     }
     axis.run();
   }
   axis.stop();
-  while (axis.distanceToGo() != 0) axis.run();
+  runToTarget(axis);
 
   // Faza 2: odjazd od krancowki.
-  axis.move((long)(-dir) * HOMING_BACKOFF_STEPS);
-  while (axis.distanceToGo() != 0) axis.run();
+  axis.move((long)(-dir) * backoffSteps);
+  runToTarget(axis);
 
   // Faza 3: wolny najazd - dokladny latch pozycji.
-  axis.setMaxSpeed(HOMING_LATCH_SPEED);
-  axis.move((long)dir * (HOMING_BACKOFF_STEPS * 4L));
+  axis.setMaxSpeed(latchSpeed);
+  axis.move((long)dir * (backoffSteps * 4L));
   while (!limitPressed(limitPin)) {
     if (axis.distanceToGo() == 0) {
-      axis.setMaxSpeed(savedSpeed);
+      axis.setMaxSpeed(restoreSpeed);
       return false;
     }
     axis.run();
@@ -246,28 +288,37 @@ bool homeAxisBlocking(AccelStepper& axis, uint8_t limitPin, int8_t dir,
   axis.setCurrentPosition(homeSteps);
 
   // Odjazd na pozycje spoczynkowa tuz za krancowka.
-  axis.setMaxSpeed(savedSpeed);
-  axis.move((long)(-dir) * HOMING_BACKOFF_STEPS);
-  while (axis.distanceToGo() != 0) axis.run();
+  axis.setMaxSpeed(restoreSpeed);
+  axis.move((long)(-dir) * backoffSteps);
+  runToTarget(axis);
 
   limitMonitoringEnabled = true;
   return true;
 }
 
 bool homeZ() {
-  const bool ok = homeAxisBlocking(
-      axisZ, LIMIT_PIN_Z, HOMING_DIR_Z,
-      lroundf(Z_HOME_POS_MM * STEPS_PER_MM_Z), scaledSpeed(Z_MAX_SPEED));
-  homedZ = ok;
-  return ok;
+  homedZ = homeAxisBlocking(
+      axisZ, LIMIT_PIN_Z, HOMING_DIR_Z, lroundf(Z_HOME_POS_MM * STEPS_PER_MM_Z),
+      HOMING_TRAVEL_Z, HOMING_BACKOFF_Z, HOMING_SEEK_SPEED, HOMING_LATCH_SPEED,
+      scaledSpeed(Z_MAX_SPEED));
+  return homedZ;
+}
+
+// Lokiec na 0 (ramie wyprostowane) - z dala od wozka przy kazdym kacie J1.
+void moveJ2ToZero() {
+  if (!ELBOW_PRESENT) return;
+  axisJ2.moveTo(lroundf(J2_AFTER_HOMING_DEG * STEPS_PER_DEG_J2));
+  runToTarget(axisJ2);
 }
 
 bool homeJ1() {
-  const bool ok = homeAxisBlocking(
+  homedJ1 = homeAxisBlocking(
       axisJ1, LIMIT_PIN_J1, HOMING_DIR_J1,
-      lroundf(J1_HOME_POS_DEG * STEPS_PER_DEG_J1), scaledSpeed(J1_MAX_SPEED));
-  homedJ1 = ok;
-  return ok;
+      lroundf(J1_HOME_POS_DEG * STEPS_PER_DEG_J1), HOMING_TRAVEL_J1,
+      HOMING_BACKOFF_J1, HOMING_SEEK_SPEED, HOMING_LATCH_SPEED,
+      scaledSpeed(J1_MAX_SPEED));
+  j1Referenced = homedJ1;
+  return homedJ1;
 }
 
 bool homeJ2() {
@@ -276,11 +327,31 @@ bool homeJ2() {
     axisJ2.setCurrentPosition(0);
     return true;
   }
-  const bool ok = homeAxisBlocking(
+  homedJ2 = homeAxisBlocking(
       axisJ2, LIMIT_PIN_J2, HOMING_DIR_J2,
-      lroundf(J2_HOME_POS_DEG * STEPS_PER_DEG_J2), scaledSpeed(J2_MAX_SPEED));
-  homedJ2 = ok;
-  return ok;
+      lroundf(J2_HOME_POS_DEG * STEPS_PER_DEG_J2), HOMING_TRAVEL_J2,
+      HOMING_BACKOFF_J2, HOMING_SEEK_SPEED_J2, HOMING_LATCH_SPEED_J2,
+      scaledSpeed(J2_MAX_SPEED));
+  if (homedJ2) moveJ2ToZero();
+  return homedJ2;
+}
+
+// J2 jedzie do krancowki przez kat, przy ktorym skrecony bark oznacza uderzenie
+// w wozek. Tak konczy sie kazdy homing (J1 zostaje przy swojej krancowce), wiec
+// przed kolejnym najazdem J2 trzeba najpierw odjechac J1.
+// TODO geometria P7: po wlaczeniu zasilania kat J1 jest nieznany i firmware nie
+// moze tego sprawdzic - operator musi ustawic |J1| < 60 st. przed HOME.
+bool shoulderClearForJ2Homing() {
+  if (!ELBOW_PRESENT || !j1Referenced) return true;
+  return fabsf(j1Degrees()) <= COLLISION_J1_NEAR_DEG + COLLISION_EPS_DEG;
+}
+
+bool prepareShoulderForJ2Homing() {
+  if (shoulderClearForJ2Homing()) return true;
+  if (!homedJ1 || !homedJ2) return false;  // pozycja niepewna - nie ruszamy sami
+  axisJ1.moveTo(0);
+  runToTarget(axisJ1);
+  return true;
 }
 
 // ---------------------------------------------------------- komendy
@@ -372,16 +443,29 @@ void commandGrip(const char* args) {
 }
 
 void commandHome(const char* args) {
+  const bool all = args[0] == '\0';
+  if ((all || strcmp(args, "J2") == 0) && !shoulderClearForJ2Homing() &&
+      !(homedJ1 && homedJ2)) {
+    sendErr(F("HOMING_FAIL"),
+            F("J1 zbyt skrecone, J2 uderzyloby w wozek - ENABLE i odjedz JOGR J1 do |J1| < 60"));
+    return;
+  }
+  if (strcmp(args, "J1") == 0 && ELBOW_PRESENT && !homedJ2) {
+    sendErr(F("NOT_HOMED"), F("najpierw HOME J2 (lokiec musi byc na 0)"));
+    return;
+  }
   state = State::HOMING;
   bool ok = true;
-  if (args[0] == '\0') {
-    ok = homeZ() && homeJ1() && homeJ2();  // Z pierwsze - unosi ramie
+  if (all) {
+    // YAML: bazowanie.kolejnosc = Z, J2, J2 na 0 (w homeJ2), J1.
+    ok = homeZ() && prepareShoulderForJ2Homing() && homeJ2() && homeJ1();
   } else if (strcmp(args, "Z") == 0) {
     ok = homeZ();
   } else if (strcmp(args, "J1") == 0) {
+    moveJ2ToZero();
     ok = homeJ1();
   } else if (strcmp(args, "J2") == 0) {
-    ok = homeJ2();
+    ok = prepareShoulderForJ2Homing() && homeJ2();
   } else {
     state = State::IDLE;
     sendErr(F("BAD_CMD"), F("uzycie: HOME [J1|J2|Z]"));
@@ -440,6 +524,11 @@ void commandMove(const char* args) {
     return;
   }
 
+  if (pathHitsCollisionZone(j1, j2)) {
+    sendCollisionErr();
+    return;
+  }
+
   axisJ1.moveTo(lroundf(j1 * STEPS_PER_DEG_J1));
   if (ELBOW_PRESENT) axisJ2.moveTo(lroundf(j2 * STEPS_PER_DEG_J2));
   if (hasZ) axisZ.moveTo(lroundf(z * STEPS_PER_MM_Z));
@@ -469,6 +558,10 @@ void commandJog(const char* args) {
       sendErr(F("JOINT_LIMIT"), F("J1 poza zakresem"));
       return;
     }
+    if (pathHitsCollisionZone(value, j2Degrees())) {
+      sendCollisionErr();
+      return;
+    }
     axisJ1.moveTo(lroundf(value * STEPS_PER_DEG_J1));
   } else if (strcmp(axisName, "J2") == 0) {
     if (!ELBOW_PRESENT) {
@@ -477,6 +570,10 @@ void commandJog(const char* args) {
     }
     if (value < J2_MIN_DEG || value > J2_MAX_DEG) {
       sendErr(F("JOINT_LIMIT"), F("J2 poza zakresem"));
+      return;
+    }
+    if (pathHitsCollisionZone(j1Degrees(), value)) {
+      sendCollisionErr();
       return;
     }
     axisJ2.moveTo(lroundf(value * STEPS_PER_DEG_J2));
@@ -541,8 +638,17 @@ void commandJogRelative(const char* args) {
   const long targetSteps = axis->currentPosition() + lroundf(delta * stepsPerUnit);
   if (axisHomed) {
     const float targetUnits = targetSteps / stepsPerUnit;
-    if (targetUnits < minLimit || targetUnits > maxLimit) {
+    // Zjazd z krancowki w strone zakresu jest dozwolony (po SETHOME os stoi
+    // na krancowce, czyli tuz poza limitem programowym).
+    if ((targetUnits < minLimit && delta < 0.0f) ||
+        (targetUnits > maxLimit && delta > 0.0f)) {
       sendErr(F("JOINT_LIMIT"), F("cel poza zakresem osi"));
+      return;
+    }
+    if (homedJ1 && homedJ2 &&
+        ((axis == &axisJ1 && pathHitsCollisionZone(targetUnits, j2Degrees())) ||
+         (axis == &axisJ2 && pathHitsCollisionZone(j1Degrees(), targetUnits)))) {
+      sendCollisionErr();
       return;
     }
   }
@@ -553,19 +659,19 @@ void commandJogRelative(const char* args) {
 }
 
 // Homing reczny: biezaca fizyczna pozycja osi staje sie pozycja odniesienia.
-// Robot nalezy najpierw recznie (JOGR) dojechac do pozycji krancowych.
+// Robot nalezy najpierw recznie (JOGR) dojechac do pozycji odniesienia:
+// J1 i Z na krancowkach, J2 wyprostowane (0).
 void commandSetHome(const char* args) {
   char axisName[8] = "";
   float value = NAN;
   const int parsed = parseAxisArgs(args, axisName, sizeof(axisName), value);
 
   if (parsed <= 0) {
-    // SETHOME bez argumentow: wszystkie osie w pozycjach krancowych.
     axisJ1.setCurrentPosition(lroundf(J1_HOME_POS_DEG * STEPS_PER_DEG_J1));
-    axisJ2.setCurrentPosition(lroundf(J2_HOME_POS_DEG * STEPS_PER_DEG_J2));
+    axisJ2.setCurrentPosition(lroundf(J2_SETHOME_ALL_DEG * STEPS_PER_DEG_J2));
     axisZ.setCurrentPosition(lroundf(Z_HOME_POS_MM * STEPS_PER_MM_Z));
     axisTool.setCurrentPosition(0);
-    homedJ1 = homedZ = true;
+    homedJ1 = homedZ = j1Referenced = true;
     homedJ2 = true;
     sendOk();
     return;
@@ -574,7 +680,7 @@ void commandSetHome(const char* args) {
   if (strcmp(axisName, "J1") == 0) {
     const float pos = isnan(value) ? J1_HOME_POS_DEG : value;
     axisJ1.setCurrentPosition(lroundf(pos * STEPS_PER_DEG_J1));
-    homedJ1 = true;
+    homedJ1 = j1Referenced = true;
   } else if (strcmp(axisName, "J2") == 0) {
     const float pos = isnan(value) ? J2_HOME_POS_DEG : value;
     axisJ2.setCurrentPosition(lroundf(pos * STEPS_PER_DEG_J2));
@@ -610,7 +716,9 @@ void commandIkOnly(const char* args) {
   Serial.print(F(" J2="));
   Serial.print(j2, 4);
   Serial.print(F(" REACHABLE="));
-  Serial.println(jointsWithinLimits(j1, j2) && !insideColumnExclusion(x, y) ? 1 : 0);
+  Serial.println(jointsWithinLimits(j1, j2) && !insideColumnExclusion(x, y) &&
+                         !inCollisionZone(j1, j2)
+                     ? 1 : 0);
 }
 
 void processCommand(char* cmd) {
@@ -700,10 +808,11 @@ void checkLimitFlags() {
   }
 }
 
-void setupAxis(AccelStepper& axis, uint8_t enablePin, float maxSpeed, float accel) {
+void setupAxis(AccelStepper& axis, uint8_t enablePin, float maxSpeed, float accel,
+               bool dirInverted) {
   axis.setEnablePin(enablePin);
   // TB6600: ENA aktywny w stanie niskim.
-  axis.setPinsInverted(false, false, true);
+  axis.setPinsInverted(dirInverted, false, true);
   axis.setMaxSpeed(maxSpeed);
   axis.setAcceleration(accel);
   axis.disableOutputs();
@@ -723,10 +832,11 @@ void setup() {
   attachInterrupt(digitalPinToInterrupt(LIMIT_PIN_Z), isrLimitZ,
                   LIMIT_ACTIVE_STATE == LOW ? FALLING : RISING);
 
-  setupAxis(axisJ1, PIN_J1_ENABLE, J1_MAX_SPEED, J1_ACCEL);
-  setupAxis(axisJ2, PIN_J2_ENABLE, J2_MAX_SPEED, J2_ACCEL);
-  setupAxis(axisZ, PIN_Z_ENABLE, Z_MAX_SPEED, Z_ACCEL);
-  setupAxis(axisTool, PIN_TOOL_ENABLE, TOOL_MAX_SPEED, TOOL_ACCEL);
+  setupAxis(axisJ1, PIN_J1_ENABLE, J1_MAX_SPEED, J1_ACCEL, false);
+  setupAxis(axisJ2, PIN_J2_ENABLE, J2_MAX_SPEED, J2_ACCEL,
+            J2_DIR_INVERTED != 0);  // TODO geometria P1
+  setupAxis(axisZ, PIN_Z_ENABLE, Z_MAX_SPEED, Z_ACCEL, false);
+  setupAxis(axisTool, PIN_TOOL_ENABLE, TOOL_MAX_SPEED, TOOL_ACCEL, false);
 
   gripperServo.attach(GRIPPER_SERVO_PIN);
   gripperServo.write(GRIPPER_OPEN_DEG);

@@ -57,9 +57,10 @@ stronie nie:
 - **Jog** osiowy (J1/J2/Z/TOOL, wzgledny - dziala tez przed homingiem)
   i kartezjanski (XY przez IK), wybor kroku, konfiguracja lokcia up/down.
 - **Homing reczny** (praca bez krancowek): dojedz jogiem do pozycji
-  krancowych (J1 = -125 st., J2 = -145 st., Z = 0) i kliknij "SET HOME" -
+  krancowych (J1 = -106.5 st., J2 = 0 (ramie wyprostowane), Z = -105 mm) i kliknij "SET HOME" -
   biezaca pozycja staje sie pozycja odniesienia (komenda `SETHOME`,
-  takze per-os). Uwaga: jog przed homingiem nie ma limitow programowych.
+  takze per-os). Nie ustawiaj J1 i J2 na
+  krancowkach jednoczesnie (kolizja z wozkiem). Uwaga: jog przed homingiem nie ma limitow programowych.
 - **Predkosc globalna** 10-100% (suwak, komenda `SPEED`).
 - **Gripper** (serwo SG90): otworz/zamknij (komenda `GRIP`).
 - **Pamiec punktow**: Teach z biezacej pozycji, Go/Go-liniowy, punkty widoczne
@@ -87,6 +88,7 @@ przegladarka (frontend/)  --HTTP/WS-->  FastAPI (backend/)  --USB-->  Arduino
 | `backend/robot_manager.py` | watki: reader / poller STATUS / runner programow |
 | `backend/transport.py` | port szeregowy (pyserial) + symulator protokolu |
 | `backend/interpolation.py` | segmentacja trasy liniowej + walidacja |
+| `backend/geometry.py` | wczytuje `config/geometria_robota.yaml` |
 | `backend/kinematics_mm.py` | FK/IK w mm, zgodne 1:1 z firmware |
 | `backend/storage.py` | punkty i programy w JSON (`data/`) |
 | `frontend/` | GUI: HTML + vanilla JS + canvas |

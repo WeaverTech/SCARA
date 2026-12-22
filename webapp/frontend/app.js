@@ -400,6 +400,13 @@ $("raw-cmd").addEventListener("keydown", e => {
 
 (async function init() {
   connectWS();
+  await guarded(async () => {
+    const g = await api("/api/geometry");
+    VIZ.configure(g);
+    $("sethome-pose").textContent =
+      `J1 = ${g.sethome.j1}°, J2 = ${g.sethome.j2}° (ramię wyprostowane), Z = ${g.sethome.z} mm`;
+    $("sethome-j2").textContent = `${g.home_j2}°`;
+  });
   await guarded(refreshPorts);
   await guarded(loadPoints);
   await guarded(loadPrograms);

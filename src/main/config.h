@@ -3,25 +3,46 @@
 
 // ============================================================================
 //  SCARA - konfiguracja sprzetowa i geometryczna (Arduino Mega 2560).
-//  Wartosci geometryczne zmierzone w CAD - NIE zmieniac bez ponownego pomiaru.
+//  Jedyne zrodlo danych mechanicznych: config/geometria_robota.yaml (wersja 1).
+//  Komentarz "YAML: pole" wskazuje, skad jest wartosc. Zgodnosc pilnuje test
+//  tests/firmware/test_firmware.py. Wartosci sa z modelu, NIEZMIERZONE na robocie.
+//
+//  Konwencja katow w firmware: J1 i J2 dodatnie = PRZECIWNIE do ruchu wskazowek
+//  zegara patrzac z gory (FK liczy t1+t2). W modelu J2 ma znak odwrotny
+//  (YAML: uklad.kat_dodatni_J2_w_modelu), wiec J2_firmware = -J2_model.
 // ============================================================================
 
 // --- GEOMETRIA RAMION SCARA ---
-#define ARM_L1_MM 139.928f       // Dlugosc ramienia J1 (Bark -> Lokiec)
-#define ARM_L2_MM 140.000f       // Dlugosc ramienia J2 (Lokiec -> Efektor)
-#define Z_AXIS_OFFSET_MM 165.0f  // Odleglosc kolumny Z od osi Barku
-#define MAX_REACH_MM 279.928f    // Maksymalny zasieg w plaszczyznie XY (L1 + L2)
-#define MIN_REACH_MM 0.072f      // Strefa martwa |L1 - L2|
-#define Z_COL_EXCLUSION_R 45.0f  // Promien strefy wykluczenia wokol kolumny Z
+#define ARM_L1_MM 139.930f       // YAML: ramie.L1_mm (Bark -> Lokiec)
+#define ARM_L2_MM 140.000f       // YAML: ramie.L2_mm (Lokiec -> Efektor)
+#define MAX_REACH_MM 279.930f    // L1 + L2
+#define MIN_REACH_MM 0.070f      // |L1 - L2|
+// Kolowa strefa zakazana dla TCP wokol sruby Z, siega do przodu wozka.
+#define Z_AXIS_OFFSET_MM 148.0f  // YAML: ramie.os_J1_do_sruby_Z_mm
+// TODO geometria P3: 148 - 39 (przod wozka 39 mm od osi J1 wg docs/pytania_geometria.md;
+// wartosci 39 i szerokosci wozka nie ma w YAML).
+#define Z_COL_EXCLUSION_R 109.0f
 
-// --- PRZELICZNIKI KROKOW (TB6600 1/16, NEMA 17 200 kr/obr) ---
-#define STEPS_PER_DEG_J1 177.7778f // Przekladnia cykloidalna 20:1 -> (200*16*20)/360
-#define STEPS_PER_DEG_J2 124.4444f // Przekladnia cykloidalna 14:1 -> (200*16*14)/360
-#define STEPS_PER_MM_Z   400.0f    // Przelicznik dla sruby napedowej osi Z
+// --- PRZELICZNIKI KROKOW ---
+#define MOTOR_STEPS_PER_REV 200.0f // YAML: naped.silnik.kroki_na_obrot
+#define MICROSTEPS 16.0f           // YAML: naped.mikrokrok
+#define J1_GEAR_RATIO 20.0f        // YAML: naped.J1.przelozenie (TODO geometria P2)
+#define J2_BELT_RATIO 3.75f        // YAML: naped.J2.przelozenie (pasek GT2 60/16)
+#define TOOL_BELT_RATIO 3.75f      // YAML: naped.J3.przelozenie (pasek GT2 60/16)
+#define STEPS_PER_DEG(ratio) (MOTOR_STEPS_PER_REV * MICROSTEPS * (ratio) / 360.0f)
+#define STEPS_PER_DEG_J1 STEPS_PER_DEG(J1_GEAR_RATIO)     // 177.7778
+#define STEPS_PER_DEG_J2 STEPS_PER_DEG(J2_BELT_RATIO)     // 33.3333, YAML: naped.J2.kroki_na_stopien
+#define STEPS_PER_DEG_TOOL STEPS_PER_DEG(TOOL_BELT_RATIO) // 33.3333, YAML: naped.J3.kroki_na_stopien
+#define STEPS_PER_MM_Z 400.0f                             // YAML: naped.Z.kroki_na_mm (T8x8)
 
-// Efektor (TOOL) - pasek GT2; przelozenie do weryfikacji na maszynie.
-#define TOOL_BELT_RATIO 1.0f
-#define STEPS_PER_DEG_TOOL ((200.0f * 16.0f * TOOL_BELT_RATIO) / 360.0f)
+// --- KIERUNEK SILNIKA J2 ---
+// TODO geometria P1: niepotwierdzone na robocie. 0 = dodatnie kroki maja obracac
+// J2 przeciwnie do ruchu wskazowek zegara (z gory). Jezeli "JOGR J2 5" kreci
+// zgodnie z ruchem wskazowek, ustaw 1. To JEDYNA stala do zmiany: limity,
+// krancowka i strefa kolizji zostaja bez zmian.
+#ifndef J2_DIR_INVERTED
+#define J2_DIR_INVERTED 0
+#endif
 
 // --- PINY KRANCOWEK (HOMING) ---
 #define LIMIT_PIN_J1 2   // Opto/Hall krancowka osi 1 (przerwanie zewnetrzne)
@@ -49,38 +70,69 @@
 #define PIN_TOOL_ENABLE 36
 
 // --- LIMITY PROGRAMOWE OSI (po homingu) ---
-#define J1_MIN_DEG -125.0f
-#define J1_MAX_DEG 125.0f
-#define J2_MIN_DEG -145.0f
-#define J2_MAX_DEG 145.0f
-#define Z_MIN_MM 0.0f
-#define Z_MAX_MM 150.0f
-#define TOOL_MIN_DEG -180.0f
-#define TOOL_MAX_DEG 180.0f
+// Zakres mechaniczny z YAML minus 3 st. / 2 mm, ale zawsze co najmniej 1 st. / 1 mm
+// przed punktem zadzialania krancowki (inaczej dojazd do limitu = LIMIT_HIT).
+#define J1_MIN_DEG -105.5f  // YAML: zakresy.J1_deg.min (-108.5) + 3
+#define J1_MAX_DEG 107.0f   // YAML: zakresy.J1_deg.max (110) - 3
+#define J2_MIN_DEG -114.0f  // YAML: -zakresy.J2_deg_konwencja_modelu.max (-117) + 3
+#define J2_MAX_DEG 117.0f   // YAML: -zakresy.J2_deg_konwencja_modelu.min (120) - 3
+// Z = 0 to pozycja 0 modelu, nie dol zakresu.
+// TODO geometria P6: -107 + 2 = -105 wypada dokladnie na krancowce, stad -104.
+#define Z_MIN_MM -104.0f    // YAML: krancowki.Z.kontakt_mm (-105) + 1
+#define Z_MAX_MM 162.0f     // YAML: zakresy.Z_mm_wzgledem_pozycji_0_modelu.max (164) - 2
+#define TOOL_MIN_DEG -180.0f // YAML: zakresy.J3_deg.min
+#define TOOL_MAX_DEG 180.0f  // YAML: zakresy.J3_deg.max
+
+// --- STREFA KOLIZJI J1-J2 (czlon 2 uderza w wozek Z) --- YAML: kolizje[0]
+// Wozek jest "w kierunku" J2 > 0 dla J1 > 0 i J2 < 0 dla J1 < 0.
+#define COLLISION_J1_DEG 85.0f       // YAML: kolizje[0].regula (|J1| > 85)
+#define COLLISION_J2_MAX_DEG 90.0f   // YAML: kolizje[0].regula (J2 najwyzej 90)
+// TODO geometria P5: tabela nie ma wierszy miedzy 60 (brak kontaktu) a 90 st.
+// (kontakt przy 108), a sam prog 85 dopuszczalby tam J2 do 117. Stad drugi prog.
+#define COLLISION_J1_NEAR_DEG 60.0f      // YAML: kolizje[0].tabela "+-60" (ostatni wiersz bez kontaktu)
+#define COLLISION_J2_NEAR_MAX_DEG 105.0f // YAML: kolizje[0].tabela "+-90" (108) - 3
+#define COLLISION_EPS_DEG 0.02f          // zaokraglenie do krokow (1 krok J2 = 0.03 st.)
 
 // --- HOMING ---
+// Kolejnosc: Z -> J2 -> J2 na 0 -> J1 (YAML: bazowanie.kolejnosc).
 // Kierunek najazdu na krancowke (+1 / -1, w krokach silnika).
-#define HOMING_DIR_J1 -1
-#define HOMING_DIR_J2 -1
-#define HOMING_DIR_Z  -1
+#define HOMING_DIR_Z  -1  // YAML: krancowki.Z.kierunek_bazowania
+#define HOMING_DIR_J1 -1  // YAML: krancowki.J1.kierunek_bazowania
+#define HOMING_DIR_J2 -1  // kontakt w modelu +115 -> w firmware -115 (TODO geometria P1)
 // Pozycja osi w chwili zadzialania krancowki (ustawiana po homingu).
-#define J1_HOME_POS_DEG (J1_MIN_DEG)
-#define J2_HOME_POS_DEG (J2_MIN_DEG)
-#define Z_HOME_POS_MM   (Z_MIN_MM)
-// Predkosci homingu [kroki/s] i odjazd od krancowki [kroki].
+#define Z_HOME_POS_MM   -105.0f // YAML: krancowki.Z.kontakt_mm
+#define J1_HOME_POS_DEG -106.5f // YAML: krancowki.J1.kontakt_deg
+#define J2_HOME_POS_DEG -115.0f // YAML: -krancowki.J2.kontakt_deg_konwencja_modelu
+#define J2_AFTER_HOMING_DEG 0.0f // YAML: bazowanie.kolejnosc (J2_na_0)
+// SETHOME bez argumentow: J1 i Z na krancowkach, ale J2 WYPROSTOWANE. J1 i J2 nie
+// moga stac na krancowkach jednoczesnie - to srodek strefy kolizji.
+#define J2_SETHOME_ALL_DEG 0.0f
+// Najdluzszy najazd: caly zakres osi + 10 st. / 10 mm. Gdy krancowka nie zadziala
+// albo J2 kreci w zla strone (P1), silnik nie dociska oporu bez konca.
+#define HOMING_TRAVEL_J1 ((long)(228.5f * STEPS_PER_DEG_J1)) // YAML: zakresy.J1_deg + 10
+#define HOMING_TRAVEL_J2 ((long)(247.0f * STEPS_PER_DEG_J2)) // YAML: zakresy.J2_deg_konwencja_modelu + 10
+#define HOMING_TRAVEL_Z  ((long)(281.0f * STEPS_PER_MM_Z))   // YAML: zakresy.Z_mm...skok_mm + 10
+// Odjazd od krancowki.
+#define HOMING_BACKOFF_J1 ((long)(4.5f * STEPS_PER_DEG_J1))
+#define HOMING_BACKOFF_J2 ((long)(6.0f * STEPS_PER_DEG_J2))
+#define HOMING_BACKOFF_Z  ((long)(2.0f * STEPS_PER_MM_Z))
+// Predkosci najazdu [kroki/s]. J2 ma ok. 3.7x mniej krokow na stopien niz przy 14:1,
+// wiec predkosc jest podana w stopniach, zeby os nie przyspieszyla.
 #define HOMING_SEEK_SPEED 800.0f
 #define HOMING_LATCH_SPEED 150.0f
-#define HOMING_BACKOFF_STEPS 800L
-#define HOMING_MAX_TRAVEL_STEPS 200000L
+#define HOMING_SEEK_SPEED_J2 (6.4f * STEPS_PER_DEG_J2)
+#define HOMING_LATCH_SPEED_J2 (1.2f * STEPS_PER_DEG_J2)
 
 // --- DYNAMIKA RUCHU (kroki/s, kroki/s^2) ---
 #define J1_MAX_SPEED 4000.0f
 #define J1_ACCEL 2000.0f
-#define J2_MAX_SPEED 4000.0f
-#define J2_ACCEL 2000.0f
+// TODO geometria P4: brak danych o dopuszczalnej predkosci J2 na pasku. Zostaje
+// dotychczasowe ok. 32 st./s i 16 st./s^2 (4000 krokow/s daloby teraz 120 st./s).
+#define J2_MAX_SPEED (32.0f * STEPS_PER_DEG_J2)
+#define J2_ACCEL (16.0f * STEPS_PER_DEG_J2)
 #define Z_MAX_SPEED 3000.0f
 #define Z_ACCEL 1500.0f
-#define TOOL_MAX_SPEED 1200.0f
+#define TOOL_MAX_SPEED 1200.0f  // 36 st./s przy 60/16
 #define TOOL_ACCEL 600.0f
 
 // --- GRIPPER (serwo modelarskie SG90, sygnal PWM) ---
@@ -97,7 +149,7 @@
 #define SERIAL_BAUD 115200
 #define FW_VERSION "SCARA-FW 2.2"
 
-// Prototyp bez drugiej przekladni cykloidalnej: ustaw 0, aby pominac J2.
+// Prototyp bez napedu lokcia: ustaw 0, aby pominac J2.
 #define ELBOW_PRESENT 1
 
 #endif  // SCARA_CONFIG_H

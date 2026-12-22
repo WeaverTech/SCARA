@@ -1,44 +1,56 @@
 # Stan projektu
 
-Data opisu: 2026-11-12. Źródła: pliki na `main`, pomiary z `cad/v1/SCARA.step` (opisane w `cad/v2/README.md`).
+Data opisu: 2026-12-22. Źródła: [`config/geometria_robota.yaml`](../config/geometria_robota.yaml) (wersja 1, model Fusion `SCARA_FRAME_V3` v14) i kod w repo.
+
+**Kod opisuje nową mechanikę (V3), a jej liczby pochodzą z modelu. Nic nie jest zmierzone, a robot nie był jeszcze uruchamiany z tymi wartościami.** Starsze maszyny (`cad/v1/`, propozycja `cad/v2/`) zostają jako historia.
 
 ## Co jest czym
 
 | Warstwa | Stan | Gdzie |
 | --- | --- | --- |
-| Mechanika v1 | Model Fusion: rama 2020, dwa wałki 8 mm, pasek GT2, dwie przekładnie cykloidalne, trzy NEMA 17 na ramieniu, silnik Z na szczycie wieży. | `cad/v1/SCARA.step`, `cad/v1/ramie.step`, `cad/v1/renders/` |
-| Firmware | SCARA-FW 2.2. IK w płaszczyźnie, homing na przerwaniach, `SETHOME` / `JOGR` bez krańcówek, `SPEED`, gripper SG90. | `src/main/` |
+| Mechanika V3 (obowiązuje) | Oś Z na trzech wałkach ze śrubą T8x8, bark J1 na przekładni cykloidalnej, **łokieć J2 i efektor J3 na paskach GT2 60/16 (3.75:1)**. Zaprojektowana, niezbudowana: ramię J1–J3 wydrukowane wcześniej, wózek Z v14 do druku. | `config/geometria_robota.yaml`, `docs/GEOMETRIA.md` |
+| Mechanika v1 (poprzednia) | Model Fusion: rama 2020, dwa wałki 8 mm, pasek GT2, dwie przekładnie cykloidalne, trzy NEMA 17 na ramieniu, silnik Z na szczycie wieży. | `cad/v1/SCARA.step`, `cad/v1/ramie.step`, `cad/v1/renders/` |
+| Firmware | SCARA-FW 2.2. IK w płaszczyźnie, homing Z → J2 → J2 na 0 → J1, odrzucanie ruchów w strefie kolizji J1–J2, `SETHOME` / `JOGR` bez krańcówek, `SPEED`, gripper SG90. | `src/main/` |
 | Panel | Teach pendant w przeglądarce, punkty, programy, interpolacja liniowa, port `sim`. | `webapp/` |
 | Klient | Ten sam protokół, bez GUI. | `host/scara_client.py` |
-| Symulacja | FK/IK i URDF ze stałymi firmware (nie ze STEP). | `sim/` |
+| Symulacja | FK/IK i URDF. Stałe Pythona wczytywane z YAML (`webapp/backend/geometry.py`), URDF pilnowany testem. | `sim/` |
 | ROS 2 | Pakiet `scara_ros` (Jazzy): `/joint_states` zgodne z URDF, `move_to`, serwisy `home`/`grip`/`stop`, launch z `robot_state_publisher` i rosbagiem. Sprawdzony na symulatorze protokołu; na robocie jeszcze nie. | `ros2/scara_ros/` |
 | Oś Z v2 | Propozycja: 3× wałek 12 mm w trójkącie 140 mm, silnik J1 w środku, śruba T8, zabudowa. Niezbudowana. Firmware jej nie zna. | `cad/v2/` |
 
-Łańcuch kinematyczny, który obsługuje kod: **Z → bark J1 (20:1) → łokieć J2 (14:1) → efektor (pasek)**. Czwarty silnik jest w użyciu. `ELBOW_PRESENT` w `config.h` (`1` = łokieć jest) pozwala pominąć drugą przekładnię na czas testów.
+Łańcuch kinematyczny, który obsługuje kod: **Z (śruba T8x8) → bark J1 (cykloida 20:1) → łokieć J2 (pasek 3.75:1) → efektor J3/TOOL (pasek 3.75:1)**. Czwarty silnik jest w użyciu. `ELBOW_PRESENT` w `config.h` (`1` = łokieć jest) pozwala pominąć łokieć na czas testów.
 
-## Liczby, których nie wolno uzgadniać na ślepo
+## Wartości w kodzie
 
-| Wielkość | CAD v1 (`SCARA.step`) | Firmware / `sim` / `webapp` | Jak z tego korzystać |
-| --- | --- | --- | --- |
-| L1, bark → łokieć | ok. **170 mm** (osie łożysk) | **139.928 mm** | Obie wartości są w repo. Ruch na prawdziwym robocie pojedzie według firmware. Zmiana wymaga pomiaru suwmiarką i tej samej poprawki w `config.h`, `sim/kinematics.py`, `sim/scara.urdf` i `webapp/backend/kinematics_mm.py`. |
-| L2, łokieć → efektor | ok. **150 mm** | **140 mm** | J.w. |
-| Odległość kolumny od osi barku | Wałki są ~61 mm za wejściem J1, oś barku ~161 mm przed wałkami. 165 mm to głębokość ramy (Y od −165 do 0), nie offset kinematyczny. | `Z_AXIS_OFFSET_MM = 165` | Zostaw 165 w kodzie, dopóki ktoś nie zmierzy, od jakiego punktu liczy się układ współrzędnych. |
-| Przełożenie J1 | przekładnia cykloidalna | **20:1** | Zgodne. |
-| Przełożenie J2 | przekładnia cykloidalna | **14:1** | Bierz 14:1 z `config.h`. Wzmianki o 20:1 dla łokcia w starych README są nieaktualne. |
-| Napęd Z | pasek GT2, koła 36T, silnik na górze wieży (z ≈ 500 mm) | śruba, **400 kroków/mm** | CAD opisuje narysowaną maszynę. Firmware jest napisany pod śrubę T8x8 i nigdy nie został przeliczony na koło 36T (to byłoby ok. 44.4 kroku/mm). Nie zmieniaj `STEPS_PER_MM_Z`, dopóki nie wiadomo, co fizycznie kręci osią. |
-| Skok Z | wałki długości 500 mm | `Z_MAX_MM = 150` | Limit programowy jest 150 mm. |
-| Piny krok/kierunek/enable | — | Z 22/23/24, J1 26/27/28, J2 30/31/32, TOOL 34/35/36 | Tylko te. Schemat: `docs/WIRING.md`. |
-| Krańcówki | — | J1 pin 2, J2 pin 3, Z pin 18, aktywne LOW | Efektor bez krańcówki. |
-| Wersja firmware | — | `FW_VERSION "SCARA-FW 2.2"` | Panel odrzuca inną wersję. Nie obniżaj jej w dokumentacji do 2.0. |
+Kąty w konwencji firmware: J1 i J2 dodatnie przeciwnie do ruchu wskazówek zegara, patrząc z góry. W modelu J2 ma znak odwrotny, więc `J2_firmware = −J2_model`.
+
+| Wielkość | Wartość | Pewność |
+| --- | --- | --- |
+| L1 / L2 | 139.93 / 140.00 mm | model |
+| Przełożenie J1 | 20:1, 177.7778 kroku/° | z firmware, niesprawdzone w modelu (P2) |
+| Przełożenie J2 i J3 | pasek 60/16 = 3.75, **33.3333 kroku/°** | obliczenie; dawne 14:1 i 1:1 są nieaktualne |
+| Oś Z | śruba T8x8, 400 kroków/mm | obliczenie |
+| Limity J1 | −105.5° … 107° | model minus 3° |
+| Limity J2 | −114° … 117° | model minus 3° |
+| Limity Z | −104 … 162 mm; **0 to pozycja 0 modelu, nie dół** | model minus 2 mm (góra), 1 mm nad krańcówką (dół, P6) |
+| Krańcówki | J1 −106.5° (pin 2), J2 −115° (pin 3), Z −105 mm (pin 18), aktywne LOW | model; strona i kierunek J2 do sprawdzenia (P1) |
+| Strefa kolizji J1–J2 | \|J1\| > 85°: J2 w stronę wózka najwyżej 90°; \|J1\| 60–85°: najwyżej 105° | model; drugi próg to założenie (P5) |
+| Strefa kolumny dla TCP | koło R 109 mm wokół śruby (−148, 0) | założenie (P3) |
+| Prędkość J2 | ok. 32°/s, jak przed zmianą przełożenia | założenie (P4) |
+| Piny krok/kierunek/enable | Z 22/23/24, J1 26/27/28, J2 30/31/32, TOOL 34/35/36 | bez zmian, schemat: `docs/WIRING.md` |
+| Wersja firmware | `SCARA-FW 2.2` | format protokołu bez zmian |
+
+Ruch, który wszedłby w strefę kolizji, jest odrzucany w całości z `ERR EXCLUSION_ZONE`. Osie nie są zsynchronizowane, więc firmware sprawdza najgorszą kombinację kątów między startem a celem. Część bezpiecznych ruchów trzeba przez to rozbić na dwa, np. po homingu (J1 = −102°) najpierw odjechać barkiem.
+
+**Przed pierwszym `HOME` po włączeniu zasilania** ustaw bark tak, żeby |J1| < 60°. Firmware nie zna wtedy kąta J1, a J2 jadące do krańcówki uderzyłoby w wózek (P7).
+
+Punkty i programy zapisane w panelu przed tą zmianą mają starą skalę Z i stare limity. Naucz je od nowa.
 
 Masa ramienia ~3.6 kg użyta w `cad/v2/stiffness.py` jest szacunkiem z objętości STEP (PETG 60%, NEMA 17 = 350 g), nie pomiarem na wadze.
 
 ## Oś Z v2 (skrót)
 
-Policzona, niewybrana. Przy wałkach 12 mm, wolnej długości 348 mm i tulejach rozstawionych o 110 mm model belkowy daje około 30× sztywności na przechył i około 370× na skręcanie względem v1. Koszt: z pełną przednią osłoną bark ma około ±87° zamiast ±125° zapisanych w firmware. Szczegóły, BOM i otwarte pytania (skok Z, skok śruby, czy przesunąć J1 przed środek trójkąta) są w [`../cad/v2/README.md`](../cad/v2/README.md).
+Wcześniejsza propozycja, zastąpiona przez V3 z YAML. Przy wałkach 12 mm, wolnej długości 348 mm i tulejach rozstawionych o 110 mm model belkowy daje około 30× sztywności na przechył i około 370× na skręcanie względem v1. Koszt: z pełną przednią osłoną bark ma około ±87° zamiast ±125° zapisanych w firmware. Szczegóły, BOM i otwarte pytania (skok Z, skok śruby, czy przesunąć J1 przed środek trójkąta) są w [`../cad/v2/README.md`](../cad/v2/README.md).
 
-Dopóki v2 nie zostanie wybrana, kod sterujący opisuje maszynę z tabeli wyżej, a nie model z `cad/v2/`.
+## Po pomiarze
 
-## Po decyzji pomiarowej
-
-Jedna zmiana geometrii dotyka czterech miejsc: `src/main/config.h`, `sim/kinematics.py`, `sim/scara.urdf`, `webapp/backend/kinematics_mm.py`. Potem testy z `AGENTS.md` i wpis w tej tabeli, że wartość jest zmierzona.
+Najpierw YAML (czat projektowy), potem dwa miejsca pisane ręcznie: `src/main/config.h` i `sim/scara.urdf`. Python bierze wartości z YAML sam. Rozjazd wykryją `tests/firmware` i `sim/test_kinematics.py`. Na koniec wpis w tabeli wyżej, że wartość jest zmierzona.

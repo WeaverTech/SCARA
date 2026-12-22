@@ -66,9 +66,36 @@ def test_linear_path_rejects_unreachable():
 
 
 def test_linear_path_rejects_exclusion_zone():
+    # Strefa wokol kolumny (-148, 0), promien 109: brzeg w x = -39.
     with pytest.raises(PathError) as exc:
-        linear_path(-100.0, 100.0, -165.0, 0.0)
+        linear_path(-38.0, 0.0, -100.0, 0.0)
     assert exc.value.code == "EXCLUSION_ZONE"
+
+
+def test_collision_zone_rejected():
+    """|J1| > 85: J2 w strone wozka najwyzej 90 st."""
+    assert kin.validate_point(*kin.forward(100.0, 89.0), elbow_up=True) is None
+    assert kin.validate_point(*kin.forward(100.0, 95.0), elbow_up=True) == "EXCLUSION_ZONE"
+    assert kin.validate_point(*kin.forward(-100.0, 95.0), elbow_up=True) is None
+    assert kin.validate_point(*kin.forward(-100.0, -95.0), elbow_up=False) == "EXCLUSION_ZONE"
+    # Ruch zmieniajacy lokiec przy skreconym barku: cel dobry, trasa nie.
+    assert kin.path_hits_collision_zone((-102.0, 0.0), (0.0, -100.0))
+    assert not kin.path_hits_collision_zone((0.0, 0.0), (0.0, -100.0))
+
+
+def test_linear_path_checks_start_joints():
+    x, y = kin.forward(0.0, -100.0)
+    linear_path(x, y, x + 5, y, elbow_up=False)
+    with pytest.raises(PathError) as exc:
+        linear_path(x, y, x + 5, y, elbow_up=False, start_joints=(-102.0, 0.0))
+    assert exc.value.code == "EXCLUSION_ZONE"
+
+
+def test_api_geometry():
+    from webapp.backend.main import api_geometry
+    g = api_geometry()
+    assert g["l1"] == pytest.approx(139.93) and g["column_x"] == -148.0
+    assert g["sethome"] == {"j1": -106.5, "j2": 0.0, "z": -105.0}
 
 
 # ----------------------------------------------------------------- storage
@@ -153,7 +180,7 @@ def test_simulator_manual_homing():
     # SETHOME wszystkich osi: pozycje krancowe, robot homed.
     assert sim_command(sim, "SETHOME") == "OK"
     status = sim_command(sim, "STATUS")
-    assert "HOMED=1" in status and "J1=-125.000" in status and "Z=0.000" in status
+    assert "HOMED=1" in status and "J1=-106.500" in status and "Z=-105.000" in status
     # Teraz normalny MOVE dziala.
     assert sim_command(sim, "MOVE X200 Y50").startswith("OK J1=")
 
