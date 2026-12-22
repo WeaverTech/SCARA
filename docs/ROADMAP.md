@@ -11,7 +11,7 @@ Zasady z [`STATUS.md`](STATUS.md) obowiązują dalej: geometria zmienia się tyl
 | 3 | Kalibracja L1/L2 z pomiarów | pomiary | `sim/`, nowy skrypt |
 | 4 | Profile prędkości w ruchu liniowym | nie | `webapp/backend/interpolation.py` |
 | 5 | Import G-code / SVG w panelu | nie | `webapp/` |
-| 6 | Wizualizacja 3D w panelu | nie | `webapp/frontend/`, `sim/scara.urdf` |
+| 6 | Wizualizacja 3D w panelu — **zrobione** (`webapp/frontend/view3d.mjs`) | nie | `webapp/frontend/`, `sim/scara.urdf` |
 | 7 | Siatki STL w URDF | nie | `sim/meshes/`, `cad/v1/` |
 | 8 | Port firmware na Teensy 4.0 | tak | `src/main/` |
 | 9 | Enkodery na J1/J2 (pętla zamknięta) | tak | `src/main/`, `webapp/` |
@@ -39,7 +39,7 @@ Podzbiór G-code (`G0`, `G1`, `G4`, `M3/M5` jako gripper albo pisak) albo ście�
 
 ## 6. Wizualizacja 3D w panelu
 
-Obok obecnego widoku 2D: three.js, geometria z tych samych stałych co URDF, ten sam strumień `STATUS` przez WebSocket. Bez nowych zależności po stronie backendu.
+Zrobione: Three.js w repo, siatki z `cad/v3/glb`, ten sam strumień `STATUS` co widok 2D. Składanie części sprawdza `webapp/tests/test_view3d.py` względem `kinematics_mm.py`.
 
 ## 7. Siatki STL w URDF
 

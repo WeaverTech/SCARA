@@ -78,11 +78,16 @@ def run_demo(robot: int, joint_index: dict, kin: ScaraKinematics,
         Pose(x=0.12, y=-0.05, z=0.15, phi=0.0),
         Pose(x=0.12, y=0.05, z=0.15, phi=0.0),
     ]
+    prev = None
     for wp in waypoints:
         q = kin.inverse(wp, elbow="up")
         if q is None:
             print(f"  [SKIP] punkt poza zasiegiem: {wp}")
             continue
+        if prev is not None and kin.path_hits_collision_zone(prev, q):
+            print(f"  [SKIP] kolizja z rama na trasie: {wp}")
+            continue
+        prev = q
         apply_joint_state(robot, joint_index, q)
         for _ in range(240):
             p.stepSimulation()

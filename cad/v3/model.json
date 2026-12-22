@@ -1,0 +1,97 @@
+{
+ "zrodlo": "Fusion SCARA_FRAME_V3 v14",
+ "jednostki": "m",
+ "os_pionowa": "Z",
+ "czesci": {
+  "rama": {
+   "glb": "glb/rama.glb",
+   "stl": "stl/rama.stl",
+   "trojkaty": 11960,
+   "siatek_glb": 5,
+   "gabaryt_m": [
+    [
+     -0.261,
+     -0.0925,
+     -0.02
+    ],
+    [
+     0.039,
+     0.0925,
+     0.5463
+    ]
+   ]
+  },
+  "wozek": {
+   "glb": "glb/wozek.glb",
+   "stl": "stl/wozek.stl",
+   "trojkaty": 13600,
+   "siatek_glb": 8,
+   "gabaryt_m": [
+    [
+     -0.181,
+     -0.0715,
+     0.1415
+    ],
+    [
+     0.034,
+     0.0715,
+     0.286
+    ]
+   ]
+  },
+  "czlon1": {
+   "glb": "glb/czlon1.glb",
+   "stl": "stl/czlon1.stl",
+   "trojkaty": 9548,
+   "siatek_glb": 6,
+   "gabaryt_m": [
+    [
+     -0.035,
+     -0.0355,
+     0.203
+    ],
+    [
+     0.1749,
+     0.035,
+     0.325
+    ]
+   ]
+  },
+  "czlon2": {
+   "glb": "glb/czlon2.glb",
+   "stl": "stl/czlon2.stl",
+   "trojkaty": 14382,
+   "siatek_glb": 5,
+   "gabaryt_m": [
+    [
+     -0.0349,
+     -0.0371,
+     0.2098
+    ],
+    [
+     0.175,
+     0.035,
+     0.2914
+    ]
+   ]
+  },
+  "j3": {
+   "glb": "glb/j3.glb",
+   "stl": "stl/j3.stl",
+   "trojkaty": 6344,
+   "siatek_glb": 1,
+   "gabaryt_m": [
+    [
+     -0.0225,
+     -0.0226,
+     0.2074
+    ],
+    [
+     0.0224,
+     0.0223,
+     0.2444
+    ]
+   ]
+  }
+ }
+}

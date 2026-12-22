@@ -64,7 +64,7 @@ def linear_path(
         if prev is not None and kin.path_hits_collision_zone(prev, (j1, j2)):
             raise PathError(
                 "EXCLUSION_ZONE",
-                f"kolizja J1-J2 z wozkiem Z przed punktem ({x:.1f}, {y:.1f})",
+                f"kolizja J1-J2 z rama przed punktem ({x:.1f}, {y:.1f})",
             )
         prev = (j1, j2)
         z = None

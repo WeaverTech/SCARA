@@ -69,6 +69,20 @@ def test_new_limits(kin):
     assert not kin.within_limits(JointState(theta2=math.radians(-116)))
 
 
+def test_collision_zone_from_yaml(kin):
+    """Czlon 2 / slupek ramy: J2 o znaku J1 najwyzej wg YAML kolizje[1]."""
+    q = lambda j1, j2: JointState(theta1=math.radians(j1), theta2=math.radians(j2))  # noqa: E731
+    for s in (1, -1):
+        assert not kin.in_collision_zone(q(s * 100, s * 79.9))
+        assert kin.in_collision_zone(q(s * 100, s * 80.1))
+        assert kin.in_collision_zone(q(s * 87.5, s * 95.1))
+        assert not kin.in_collision_zone(q(s * 100, -s * 110))
+        assert not kin.in_collision_zone(q(s * 49, s * 114))
+    # Oba konce dobre, ale osie nie sa zsynchronizowane.
+    assert kin.path_hits_collision_zone(q(100, 0), q(0, 110))
+    assert not kin.path_hits_collision_zone(q(40, 0), q(0, 110))
+
+
 def test_column_exclusion_zone():
     kin = ScaraKinematics()
     # Punkt w srodku kolumny (x = -z_offset) - zabroniony.

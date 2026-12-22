@@ -3,7 +3,7 @@
 
 // ============================================================================
 //  SCARA - konfiguracja sprzetowa i geometryczna (Arduino Mega 2560).
-//  Jedyne zrodlo danych mechanicznych: config/geometria_robota.yaml (wersja 1).
+//  Jedyne zrodlo danych mechanicznych: config/geometria_robota.yaml (wersja 2).
 //  Komentarz "YAML: pole" wskazuje, skad jest wartosc. Zgodnosc pilnuje test
 //  tests/firmware/test_firmware.py. Wartosci sa z modelu, NIEZMIERZONE na robocie.
 //
@@ -19,14 +19,13 @@
 #define MIN_REACH_MM 0.070f      // |L1 - L2|
 // Kolowa strefa zakazana dla TCP wokol sruby Z, siega do przodu wozka.
 #define Z_AXIS_OFFSET_MM 148.0f  // YAML: ramie.os_J1_do_sruby_Z_mm
-// TODO geometria P3: 148 - 39 (przod wozka 39 mm od osi J1 wg docs/pytania_geometria.md;
-// wartosci 39 i szerokosci wozka nie ma w YAML).
+// 148 - 39 (przod wozka 39 mm od osi J1, YAML: obrys_dla_TCP_mm.wozek.x).
 #define Z_COL_EXCLUSION_R 109.0f
 
 // --- PRZELICZNIKI KROKOW ---
 #define MOTOR_STEPS_PER_REV 200.0f // YAML: naped.silnik.kroki_na_obrot
 #define MICROSTEPS 16.0f           // YAML: naped.mikrokrok
-#define J1_GEAR_RATIO 20.0f        // YAML: naped.J1.przelozenie (TODO geometria P2)
+#define J1_GEAR_RATIO 20.0f        // YAML: naped.J1.przelozenie (20 rolek, 21 platkow)
 #define J2_BELT_RATIO 3.75f        // YAML: naped.J2.przelozenie (pasek GT2 60/16)
 #define TOOL_BELT_RATIO 3.75f      // YAML: naped.J3.przelozenie (pasek GT2 60/16)
 #define STEPS_PER_DEG(ratio) (MOTOR_STEPS_PER_REV * MICROSTEPS * (ratio) / 360.0f)
@@ -82,28 +81,36 @@
 #define J2_MIN_DEG -114.0f  // YAML: -zakresy.J2_deg_konwencja_modelu.max (-117) + 3
 #define J2_MAX_DEG 117.0f   // YAML: -zakresy.J2_deg_konwencja_modelu.min (120) - 3
 // Z = 0 to pozycja 0 modelu, nie dol zakresu.
-// TODO geometria P6: -107 + 2 = -105 wypada dokladnie na krancowce, stad -104.
+// -107 + 2 = -105 wypada dokladnie na krancowce, stad -104.
 #define Z_MIN_MM -104.0f    // YAML: krancowki.Z.kontakt_mm (-105) + 1
 #define Z_MAX_MM 162.0f     // YAML: zakresy.Z_mm_wzgledem_pozycji_0_modelu.max (164) - 2
 #define TOOL_MIN_DEG -180.0f // YAML: zakresy.J3_deg.min
 #define TOOL_MAX_DEG 180.0f  // YAML: zakresy.J3_deg.max
 
-// --- STREFA KOLIZJI J1-J2 (czlon 2 uderza w wozek Z) --- YAML: kolizje[0]
-// Wozek jest "w kierunku" J2 > 0 dla J1 > 0 i J2 < 0 dla J1 < 0.
-#define COLLISION_J1_DEG 85.0f       // YAML: kolizje[0].regula (|J1| > 85)
-#define COLLISION_J2_MAX_DEG 90.0f   // YAML: kolizje[0].regula (J2 najwyzej 90)
-// TODO geometria P5: tabela nie ma wierszy miedzy 60 (brak kontaktu) a 90 st.
-// (kontakt przy 108), a sam prog 85 dopuszczalby tam J2 do 117. Stad drugi prog.
-#define COLLISION_J1_NEAR_DEG 60.0f      // YAML: kolizje[0].tabela "+-60" (ostatni wiersz bez kontaktu)
-#define COLLISION_J2_NEAR_MAX_DEG 105.0f // YAML: kolizje[0].tabela "+-90" (108) - 3
+// --- STREFA KOLIZJI J1-J2 (czlon 2 uderza w slupek ramy) --- YAML: kolizje[1]
+// Najwieksze |J2| przy danym |J1|, gdy J2 ma TEN SAM znak co J1; miedzy wierszami
+// liniowo. Ponizej pierwszego wiersza obowiazuje zwykly limit J2. Limit nie moze
+// rosnac z |J1| - na tym opiera sie pathHitsCollisionZone() w main.ino.
+struct CollisionRow {
+  float j1Abs;
+  float j2Max;
+};
+const CollisionRow COLLISION_TABLE[] = {  // YAML: kolizje[1].limit_J2_deg
+    {50.0f, 120.0f}, {55.0f, 116.0f}, {60.0f, 113.0f}, {65.0f, 110.0f}, {70.0f, 107.0f},
+    {75.0f, 104.0f}, {80.0f, 101.0f}, {85.0f, 97.0f},  {90.0f, 93.0f},  {95.0f, 86.0f},
+    {100.0f, 80.0f}, {105.0f, 74.0f}, {110.0f, 67.0f},
+};
+#define COLLISION_ROWS (sizeof(COLLISION_TABLE) / sizeof(COLLISION_TABLE[0]))
 #define COLLISION_EPS_DEG 0.02f          // zaokraglenie do krokow (1 krok J2 = 0.03 st.)
 
 // --- HOMING ---
 // Kolejnosc: Z -> J2 -> J2 na 0 -> J1 (YAML: bazowanie.kolejnosc).
 // Kierunek najazdu na krancowke (+1 / -1, w krokach silnika).
+// J2 rusza do krancowki tylko przy |J1| nie wiekszym niz ten kat.
+#define HOMING_MAX_ABS_J1_DEG 45.0f  // YAML: bazowanie.warunek_startu.max_abs_J1_deg
 #define HOMING_DIR_Z  -1  // YAML: krancowki.Z.kierunek_bazowania
 #define HOMING_DIR_J1 -1  // YAML: krancowki.J1.kierunek_bazowania
-#define HOMING_DIR_J2 -1  // kontakt w modelu +115 -> w firmware -115 (TODO geometria P1)
+#define HOMING_DIR_J2 -1  // kontakt w modelu +115 -> w firmware -115 (YAML: krancowki.J2)
 // Pozycja osi w chwili zadzialania krancowki (ustawiana po homingu).
 #define Z_HOME_POS_MM   -105.0f // YAML: krancowki.Z.kontakt_mm
 #define J1_HOME_POS_DEG -106.5f // YAML: krancowki.J1.kontakt_deg
@@ -134,8 +141,8 @@
 // --- DYNAMIKA RUCHU (kroki/s, kroki/s^2) ---
 #define J1_MAX_SPEED 4000.0f
 #define J1_ACCEL 2000.0f
-// TODO geometria P4: brak danych o dopuszczalnej predkosci J2 na pasku. Zostaje
-// dotychczasowe ok. 32 st./s i 16 st./s^2 (4000 krokow/s daloby teraz 120 st./s).
+// TODO geometria P4: 32 st./s i 16 st./s^2 na start. Po probach na robocie mozna
+// podniesc do 60 st./s i 120 st./s^2 (szacunek, nie pomiar), najwyzej 120 st./s.
 #define J2_MAX_SPEED (32.0f * STEPS_PER_DEG_J2)
 #define J2_ACCEL (16.0f * STEPS_PER_DEG_J2)
 #define Z_MAX_SPEED 3000.0f

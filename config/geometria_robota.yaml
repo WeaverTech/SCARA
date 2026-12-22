@@ -12,7 +12,7 @@
 #
 # Jednostki: mm, stopnie. Katy wg konwencji opisanej w sekcji "uklad".
 
-wersja: 1
+wersja: 2
 data: 2026-12-22
 model_fusion: {plik: SCARA_FRAME_V3, wersja: 14}
 stan: zaprojektowany, niezbudowany (ramie J1-J3 wydrukowane wczesniej; wozek Z v14 do druku)
@@ -48,7 +48,7 @@ naped:
   mikrokrok: {wartosc: 16, zrodlo: firmware}
   J1:
     typ: przekladnia cykloidalna
-    przelozenie: {wartosc: 20.0, zrodlo: firmware, uwaga: "liczba rolek/krzywki niesprawdzona w modelu - P2"}
+    przelozenie: {wartosc: 20.0, zrodlo: model, uwaga: "potwierdzone w modelu: 20 rolek, 21 platkow; wal wyjsciowy kreci sie przeciwnie do silnika"}
   J2:
     typ: pasek GT2 6 mm, zamkniety 200 mm
     kolo_silnika_z: 16
@@ -73,8 +73,9 @@ zakresy:                               # zakresy zlaczy w modelu (mechaniczne, b
   J2_deg_konwencja_modelu: {min: -120.0, max: 117.0, zrodlo: model}
   J3_deg: {min: -180.0, max: 180.0, zrodlo: model}
   Z_mm_wzgledem_pozycji_0_modelu: {min: -107.0, max: 164.0, zrodlo: model, skok_mm: 271.0}
+  gorny_opor_Z_mm: 165.0               # wozek dotyka plyty gornej
   uwaga: >
-    Firmware ma J1 +-125, J2 +-145, Z 0..150 - te limity sa szersze niz mechanika
+    Firmware mial J1 +-125, J2 +-145, Z 0..150 - te limity sa szersze niz mechanika
     i musza zostac zawezone. Zalecany zapas programowy: 2-3 stopnie / 2 mm od twardego oporu.
 
 krancowki:                             # Ender-3, punkt zadzialania wg modelu
@@ -96,8 +97,46 @@ kolizje:
       "+108": -95
       "-108": +95
     regula: >
-      Dla |J1| > 85 deg ogranicz J2 w kierunku wozka do 90 deg (z zapasem).
-      Interpolowac liniowo miedzy wierszami tabeli albo przyjac prog 85 deg.
+      NIEAKTUALNA w wersji 2 (progi 85/90 nie uwzglednialy slupkow ramy).
+      Obowiazuje kolizje[1].limit_J2_deg.
+  - opis: czlon 2 uderza w slupek ramy (wczesniej niz w wozek), niezaleznie od wysokosci Z
+    zrodlo: model (siatki z cad/v3, krok 1 deg; dla wozka daje te same katy co Fusion)
+    konwencja: >
+      firmware (J1 i J2 dodatnie przeciwnie do wskazowek zegara). Tabela wg |J1|, symetryczna;
+      dotyczy J2 o TYM SAMYM znaku co J1. Przy przeciwnych znakach brak kontaktu do 120 deg.
+    pierwszy_kontakt_J2_deg:           # |J1|: [rama, wozek]; null = brak do 125 deg
+      45:  [null, null]
+      50:  [125, null]
+      55:  [121, null]
+      60:  [118, null]
+      65:  [115, 125]
+      70:  [112, 121]
+      75:  [109, 117]
+      80:  [106, 114]
+      85:  [102, 111]
+      90:  [98, 108]
+      95:  [91, 105]
+      100: [85, 101]
+      105: [79, 98]
+      110: [72, 94]
+    zapas_deg: 5
+    limit_J2_deg:                      # kontakt z rama minus zapas; miedzy wierszami liniowo
+      50:  120
+      55:  116
+      60:  113
+      65:  110
+      70:  107
+      75:  104
+      80:  101
+      85:  97
+      90:  93
+      95:  86
+      100: 80
+      105: 74
+      110: 67
+    uwaga: >
+      Bez chwytaka i przewodow - po ich dodaniu tabele trzeba policzyc od nowa.
+      Czlon 1 ma do ramy 6 mm przy |J1| = 107 i dotyka jej przy ok. 110 deg.
 
 bazowanie:
   kolejnosc: [Z, J2, J2_na_0, J1]
@@ -105,8 +144,27 @@ bazowanie:
     Obecna kolejnosc w firmware (Z, J1, J2) jest niebezpieczna: J1 przy krancowce
     (-106.5) daje strefe, w ktorej J2 przy szukaniu krancowki uderzy w wozek.
     Najpierw J2 do krancowki i z powrotem na 0, potem J1.
+  warunek_startu:
+    max_abs_J1_deg: 45
+    powod: >
+      J2 jadac do krancowki (-115 w firmware) uderza w slupek ramy, gdy J1 <= -65 deg.
+      Odstep: 1 mm przy -60, 9 mm przy -55, 27 mm przy -45. Przed ponownym
+      bazowaniem najpierw odjechac J1 na 0 (po bazowaniu stoi przy ok. -102).
+
+obrys_dla_TCP_mm:                      # wzgledem osi J1, X w strone ramienia, Y w lewo
+  rama:          {x: [-181.0, -71.0], y: [-92.5, 92.5], z: cala wysokosc}
+  wozek:         {x: [-181.0, -39.0], y: [-71.5, 71.5], z_modelu_przy_Z0: [145.0, 285.0]}
+  przekladnia_J1: {x: [-130.0, 34.0], y: [-34.0, 34.0], z_modelu_przy_Z0: [208.0, 257.0]}
+  spod_czlonu_2_z_przy_Z0: 207.35      # najnizszy punkt kola J3, tu mocowany bedzie chwytak
+
+model_3d:
+  katalog: cad/v3                      # opis i wzor skladania: cad/v3/README.md
+  czesci: [rama, wozek, czlon1, czlon2, j3]
 
 do_zmiany_w_firmware:                  # lista dla agenta piszacego software
+  - "WERSJA 2: strefa kolizji wg kolizje[1].limit_J2_deg (interpolacja liniowa) zamiast progow 85/90 i 60/105"
+  - "WERSJA 2: start bazowania tylko przy |J1| <= 45 deg (bazowanie.warunek_startu), nie 60"
+  - "ponizsze punkty z wersji 1 sa juz w PR #12"
   - STEPS_PER_DEG_J2 = 33.3333 (pasek 60/16), nie 124.4444
   - STEPS_PER_DEG_TOOL / TOOL_BELT_RATIO = 3.75
   - limity J1/J2/Z wg sekcji zakresy (z zapasem)

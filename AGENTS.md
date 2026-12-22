@@ -40,6 +40,7 @@ Miejsca oparte na założeniu mają komentarz `TODO geometria Pn` (`grep -rn "TO
 | `ros2/scara_ros/` | driver ROS 2 Jazzy, launch, rosbag | `ros2/scara_ros/README.md` |
 | `cad/v1/` | STEP i rendery zbudowanego modelu | `cad/README.md` |
 | `cad/v2/` | model CadQuery nowej osi Z, sztywność, rendery | `cad/v2/README.md` |
+| `cad/v3/` | siatki 3D aktualnego robota (GLB, STL), 5 ruchomych części | `cad/v3/README.md` |
 | `tests/firmware/` | `main.ino` na PC (g++) z atrapą sprzętu | `test_firmware.py` |
 | `docs/` | stan, okablowanie, historia | `docs/README.md` |
 

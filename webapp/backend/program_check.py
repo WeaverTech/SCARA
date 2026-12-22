@@ -68,7 +68,7 @@ def _check_path(step: Step, point: Point,
         if kin.path_hits_collision_zone(start, end):
             raise ProgramError("EXCLUSION_ZONE",
                                f"ruch do '{point.name}' przechodzi przez strefe kolizji "
-                               "J1-J2 z wozkiem Z - dodaj punkt posredni")
+                               "J1-J2 z rama - dodaj punkt posredni")
         return end
     x0, y0 = kin.forward(*start)
     try:

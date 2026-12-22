@@ -52,7 +52,7 @@
 //
 //  Kody bledow: BAD_CMD, NOT_HOMED, OUT_OF_REACH, EXCLUSION_ZONE,
 //               JOINT_LIMIT, BUSY, LIMIT_HIT, HOMING_FAIL, AXIS_DISABLED
-//  EXCLUSION_ZONE obejmuje tez strefe kolizji J1-J2 (czlon 2 / wozek Z).
+//  EXCLUSION_ZONE obejmuje tez strefe kolizji J1-J2 (czlon 2 / slupek ramy).
 //  Ruch, ktory by w nia wszedl, jest odrzucany w calosci, nigdy przycinany.
 // ============================================================================
 
@@ -190,22 +190,29 @@ bool jointsWithinLimits(float j1Deg, float j2Deg) {
   return true;
 }
 
-// Strefa kolizji J1-J2: czlon 2 zlozony w strone wozka Z przy skreconym barku.
+// Najwieksze |J2| po stronie ramy przy danym |J1| (COLLISION_TABLE, liniowo).
+float collisionJ2Limit(float j1Abs) {
+  if (j1Abs < COLLISION_TABLE[0].j1Abs) return J2_MAX_DEG + 360.0f;  // bez ograniczenia
+  for (uint8_t i = 1; i < COLLISION_ROWS; ++i) {
+    const CollisionRow& a = COLLISION_TABLE[i - 1];
+    const CollisionRow& b = COLLISION_TABLE[i];
+    if (j1Abs <= b.j1Abs)
+      return a.j2Max + (b.j2Max - a.j2Max) * (j1Abs - a.j1Abs) / (b.j1Abs - a.j1Abs);
+  }
+  return COLLISION_TABLE[COLLISION_ROWS - 1].j2Max;
+}
+
+// Strefa kolizji J1-J2: czlon 2 zlozony w strone slupka ramy.
 bool inCollisionZone(float j1Deg, float j2Deg) {
   if (!ELBOW_PRESENT) return false;
-  if ((j1Deg > 0.0f) != (j2Deg > 0.0f)) return false;  // J2 skierowane od wozka
-  const float a1 = fabsf(j1Deg);
-  const float a2 = fabsf(j2Deg);
-  if (a1 > COLLISION_J1_DEG + COLLISION_EPS_DEG)
-    return a2 > COLLISION_J2_MAX_DEG + COLLISION_EPS_DEG;
-  if (a1 > COLLISION_J1_NEAR_DEG + COLLISION_EPS_DEG)
-    return a2 > COLLISION_J2_NEAR_MAX_DEG + COLLISION_EPS_DEG;
-  return false;
+  if ((j1Deg > 0.0f) != (j2Deg > 0.0f)) return false;  // J2 skierowane od ramy
+  return fabsf(j2Deg) > collisionJ2Limit(fabsf(j1Deg)) + COLLISION_EPS_DEG;
 }
 
 // Czy ruch z biezacej pozycji do (j1, j2) moze przejsc przez strefe kolizji.
 // Osie nie sa zsynchronizowane, wiec sprawdzamy najgorsza kombinacje katow
-// z calego prostokata start-cel, a nie tylko punkt koncowy.
+// z calego prostokata start-cel, a nie tylko punkt koncowy. Limit J2 maleje z |J1|,
+// wiec najgorszy punkt to naroznik z najwiekszym |J1| i |J2| o tym samym znaku.
 bool pathHitsCollisionZone(float j1Deg, float j2Deg) {
   const float s1 = j1Degrees(), s2 = j2Degrees();
   if (inCollisionZone(j1Deg, j2Deg)) return true;
@@ -220,7 +227,7 @@ bool pathHitsCollisionZone(float j1Deg, float j2Deg) {
 
 void sendCollisionErr() {
   sendErr(F("EXCLUSION_ZONE"),
-          F("kolizja J1-J2 z wozkiem Z na trasie - najpierw wyprostuj J2 albo zmniejsz |J1|"));
+          F("kolizja J1-J2 z rama na trasie - najpierw wyprostuj J2 albo zmniejsz |J1|"));
 }
 
 // --------------------------------------------------------------- ruch
@@ -426,13 +433,13 @@ bool homeJ2() {
 }
 
 // J2 jedzie do krancowki przez kat, przy ktorym skrecony bark oznacza uderzenie
-// w wozek. Tak konczy sie kazdy homing (J1 zostaje przy swojej krancowce), wiec
+// w slupek ramy. Tak konczy sie kazdy homing (J1 zostaje przy swojej krancowce), wiec
 // przed kolejnym najazdem J2 trzeba najpierw odjechac J1.
 // TODO geometria P7: po wlaczeniu zasilania kat J1 jest nieznany i firmware nie
-// moze tego sprawdzic - operator musi ustawic |J1| < 60 st. przed HOME.
+// moze tego sprawdzic - operator musi ustawic |J1| <= 45 st. przed HOME.
 bool shoulderClearForJ2Homing() {
   if (!ELBOW_PRESENT || !j1Referenced) return true;
-  return fabsf(j1Degrees()) <= COLLISION_J1_NEAR_DEG + COLLISION_EPS_DEG;
+  return fabsf(j1Degrees()) <= HOMING_MAX_ABS_J1_DEG + COLLISION_EPS_DEG;
 }
 
 bool prepareShoulderForJ2Homing() {
@@ -559,7 +566,7 @@ void commandHome(const char* args) {
   if ((all || onlyJ2) && !shoulderClearForJ2Homing() &&
       !(homedJ1 && homedJ2)) {
     sendErr(F("HOMING_FAIL"),
-            F("J1 zbyt skrecone, J2 uderzyloby w wozek - ENABLE i odjedz JOGR J1 do |J1| < 60"));
+            F("J1 zbyt skrecone, J2 uderzyloby w rame - ENABLE i odjedz JOGR J1 do |J1| <= 45"));
     return;
   }
   if (onlyJ1 && ELBOW_PRESENT && !homedJ2) {

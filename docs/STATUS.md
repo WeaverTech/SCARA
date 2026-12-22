@@ -1,6 +1,6 @@
 # Stan projektu
 
-Data opisu: 2026-12-22. Źródła: [`config/geometria_robota.yaml`](../config/geometria_robota.yaml) (wersja 1, model Fusion `SCARA_FRAME_V3` v14) i kod w repo.
+Data opisu: 2026-12-22. Źródła: [`config/geometria_robota.yaml`](../config/geometria_robota.yaml) (wersja 2, model Fusion `SCARA_FRAME_V3` v14) i kod w repo.
 
 **Kod opisuje nową mechanikę (V3), a jej liczby pochodzą z modelu. Nic nie jest zmierzone, a robot nie był jeszcze uruchamiany z tymi wartościami.** Starsze maszyny (`cad/v1/`, propozycja `cad/v2/`) zostają jako historia.
 
@@ -11,7 +11,7 @@ Data opisu: 2026-12-22. Źródła: [`config/geometria_robota.yaml`](../config/ge
 | Mechanika V3 (obowiązuje) | Oś Z na trzech wałkach ze śrubą T8x8, bark J1 na przekładni cykloidalnej, **łokieć J2 i efektor J3 na paskach GT2 60/16 (3.75:1)**. Zaprojektowana, niezbudowana: ramię J1–J3 wydrukowane wcześniej, wózek Z v14 do druku. | `config/geometria_robota.yaml`, `docs/GEOMETRIA.md` |
 | Mechanika v1 (poprzednia) | Model Fusion: rama 2020, dwa wałki 8 mm, pasek GT2, dwie przekładnie cykloidalne, trzy NEMA 17 na ramieniu, silnik Z na szczycie wieży. | `cad/v1/SCARA.step`, `cad/v1/ramie.step`, `cad/v1/renders/` |
 | Firmware | SCARA-FW 2.2. IK w płaszczyźnie, homing Z → J2 → J2 na 0 → J1, odrzucanie ruchów w strefie kolizji J1–J2, `SETHOME` / `JOGR` bez krańcówek, `SPEED`, gripper SG90. | `src/main/` |
-| Panel | Teach pendant w przeglądarce, punkty, programy, interpolacja liniowa, port `sim`. | `webapp/` |
+| Panel | Teach pendant w przeglądarce, punkty, programy, interpolacja liniowa, widok 2D i 3D (siatki `cad/v3`), port `sim`. | `webapp/` |
 | Klient | Ten sam protokół, bez GUI. | `host/scara_client.py` |
 | Symulacja | FK/IK i URDF. Stałe Pythona wczytywane z YAML (`webapp/backend/geometry.py`), URDF pilnowany testem. | `sim/` |
 | ROS 2 | Pakiet `scara_ros` (Jazzy): `/joint_states` zgodne z URDF, `move_to`, serwisy `home`/`grip`/`stop`, launch z `robot_state_publisher` i rosbagiem. Sprawdzony na symulatorze protokołu; na robocie jeszcze nie. | `ros2/scara_ros/` |
@@ -26,14 +26,14 @@ Kąty w konwencji firmware: J1 i J2 dodatnie przeciwnie do ruchu wskazówek zega
 | Wielkość | Wartość | Pewność |
 | --- | --- | --- |
 | L1 / L2 | 139.93 / 140.00 mm | model |
-| Przełożenie J1 | 20:1, 177.7778 kroku/° | z firmware, niesprawdzone w modelu (P2) |
+| Przełożenie J1 | 20:1, 177.7778 kroku/° | model: 20 rolek, 21 płatków |
 | Przełożenie J2 i J3 | pasek 60/16 = 3.75, **33.3333 kroku/°** | obliczenie; dawne 14:1 i 1:1 są nieaktualne |
 | Oś Z | śruba T8x8, 400 kroków/mm | obliczenie |
 | Limity J1 | −105.5° … 107° | model minus 3° |
 | Limity J2 | −114° … 117° | model minus 3° |
 | Limity Z | −104 … 162 mm; **0 to pozycja 0 modelu, nie dół** | model minus 2 mm (góra), 1 mm nad krańcówką (dół, P6) |
 | Krańcówki | J1 −106.5° (pin 2), J2 −115° (pin 3), Z −105 mm (pin 18), aktywne LOW | model; strona i kierunek J2 do sprawdzenia (P1) |
-| Strefa kolizji J1–J2 | \|J1\| > 85°: J2 w stronę wózka najwyżej 90°; \|J1\| 60–85°: najwyżej 105° | model; drugi próg to założenie (P5) |
+| Strefa kolizji J1–J2 | tabela limitu J2 dla J2 o znaku J1: 120° przy \|J1\| = 50°, 97° przy 85°, 80° przy 100°, 67° przy 110° (co 5°, między wierszami liniowo); poniżej 50° zwykły limit J2 | model, YAML `kolizje[1]`: człon 2 / słupek ramy, 5° zapasu, bez chwytaka i przewodów |
 | Strefa kolumny dla TCP | koło R 109 mm wokół śruby (−148, 0) | założenie (P3) |
 | Prędkość J2 | ok. 32°/s, jak przed zmianą przełożenia | założenie (P4) |
 | Piny krok/kierunek/enable | Z 22/23/24, J1 26/27/28, J2 30/31/32, TOOL 34/35/36 | bez zmian, schemat: `docs/WIRING.md` |
@@ -43,7 +43,7 @@ Ruch, który wszedłby w strefę kolizji, jest odrzucany w całości z `ERR EXCL
 
 `STOP` i `ESTOP` działają w trakcie ruchu, programu, ruchu liniowego i homingu (sprawdzone na symulatorze i na `main.ino` uruchomionym na PC, nie na robocie). To zatrzymanie programowe: nie działa, gdy zawiesi się komputer, USB albo Arduino, więc nie zastępuje wyłącznika zasilania 24 V.
 
-**Przed pierwszym `HOME` po włączeniu zasilania** ustaw bark tak, żeby |J1| < 60°. Firmware nie zna wtedy kąta J1, a J2 jadące do krańcówki uderzyłoby w wózek (P7).
+**Przed pierwszym `HOME` po włączeniu zasilania** ustaw bark tak, żeby |J1| ≤ 45°. Firmware nie zna wtedy kąta J1, a J2 jadące do krańcówki uderzyłoby w słupek ramy (P7).
 
 Punkty i programy zapisane w panelu przed tą zmianą mają starą skalę Z i stare limity. Naucz je od nowa.
 

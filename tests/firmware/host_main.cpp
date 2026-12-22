@@ -64,12 +64,18 @@ int digitalRead(uint8_t pin) {
 
 void attachInterrupt(uint8_t pin, void (*f)(), int) { isr[pin] = f; }
 
-// Kat |J2|, przy ktorym czlon 2 dotyka wozka (YAML: kolizje[0].tabela).
+// Kat |J2|, przy ktorym czlon 2 dotyka ramy albo wozka
+// (YAML: kolizje[1].pierwszy_kontakt_J2_deg, mniejsza z dwoch wartosci).
 static double contactJ2(double j1) {
+  static const double rows[][2] = {Y_CONTACT_ROWS};
+  const int n = sizeof(rows) / sizeof(rows[0]);
   j1 = fabs(j1);
-  if (j1 <= 60) return 1e9;
-  if (j1 <= 90) return Y_CONTACT_90;  // brak danych 60-90: najgorszy przypadek
-  return Y_CONTACT_90 + (Y_CONTACT_108 - Y_CONTACT_90) * (j1 - 90) / 18.0;
+  if (j1 < rows[0][0]) return 1e9;
+  for (int i = 1; i < n; ++i)
+    if (j1 <= rows[i][0])
+      return rows[i - 1][1] + (rows[i][1] - rows[i - 1][1]) * (j1 - rows[i - 1][0]) /
+                                  (rows[i][0] - rows[i - 1][0]);
+  return rows[n - 1][1];
 }
 
 void physicalStep(uint8_t pin, int dir) {
@@ -110,8 +116,9 @@ int main(int argc, char** argv) {
     C(Z_MIN_MM); C(Z_MAX_MM); C(TOOL_MIN_DEG); C(TOOL_MAX_DEG);
     C(J1_HOME_POS_DEG); C(J2_HOME_POS_DEG); C(Z_HOME_POS_MM);
     C(J2_AFTER_HOMING_DEG); C(J2_SETHOME_ALL_DEG);
-    C(COLLISION_J1_DEG); C(COLLISION_J2_MAX_DEG);
-    C(COLLISION_J1_NEAR_DEG); C(COLLISION_J2_NEAR_MAX_DEG); C(COLLISION_EPS_DEG);
+    C(COLLISION_EPS_DEG); C(HOMING_MAX_ABS_J1_DEG);
+    for (const CollisionRow& row : COLLISION_TABLE)
+      printf("COLLISION_TABLE[%g] %.6f\n", row.j1Abs, row.j2Max);
     C(HOMING_DIR_J1); C(HOMING_DIR_J2); C(HOMING_DIR_Z);
     C(HOMING_BACKOFF_J1 / STEPS_PER_DEG_J1); C(HOMING_BACKOFF_Z / STEPS_PER_MM_Z);
     C(J1_MAX_SPEED); C(J2_MAX_SPEED); C(Z_MAX_SPEED); C(TOOL_MAX_SPEED);

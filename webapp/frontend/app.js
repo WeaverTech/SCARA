@@ -66,7 +66,7 @@ function handleEvent(ev) {
   if (ev.type === "status") {
     robotStatus = ev.data;
     updateReadouts();
-    VIZ.draw(robotStatus, points);
+    drawRobot();
   } else if (ev.type === "log") {
     logLine(ev.direction, ev.line);
   } else if (ev.type === "connection") {
@@ -93,9 +93,9 @@ function setConnected(value) {
   if (!connected) {
     robotStatus = {};
     updateReadouts();
-    VIZ.draw(robotStatus, points);
   }
   updateConnBadge();
+  drawRobot();
 }
 
 async function loadStatus() {
@@ -105,7 +105,7 @@ async function loadStatus() {
     robotStatus = st.robot || {};
     updateReadouts();
   }
-  VIZ.draw(robotStatus, points);
+  drawRobot();
   st.warnings.forEach(w => toast(w, false, 15000));
 }
 
@@ -160,6 +160,69 @@ function logLine(direction, line) {
   log.scrollTop = log.scrollHeight;
 }
 
+// ------------------------------------------------------------ widok 2D / 3D
+let view3d = null;         // null = niewczytany albo WebGL odpadl
+let viewMode = "2d";
+let robotGeometry = null;
+
+function drawRobot() {
+  const status = connected ? robotStatus : {};
+  VIZ.draw(status, points);
+  if (view3d) view3d.update(status, points);
+  const warning = status.j1 === undefined
+    ? "BRAK POŁĄCZENIA — to nie jest pozycja robota"
+    : status.homed ? "" : "POZYCJA NIEPEWNA — robot nie jest zbazowany (HOME)";
+  $("viz-warning").textContent = warning;
+  $("viz-warning").hidden = !warning;
+}
+
+function clearTrail() {
+  VIZ.clearTrail();
+  if (view3d) view3d.clearTrail();
+}
+
+function showView(mode) {
+  viewMode = mode;
+  const is3d = mode === "3d";
+  $("canvas").hidden = is3d;
+  $("view3d").hidden = !is3d;
+  $("btn-reset-camera").hidden = !is3d;
+  $("btn-view-2d").classList.toggle("sel", !is3d);
+  $("btn-view-3d").classList.toggle("sel", is3d);
+  if (view3d) view3d.setActive(is3d);
+}
+
+function rememberView(mode) {
+  try { localStorage.setItem("scaraView", mode); } catch (_) { /* tryb prywatny */ }
+}
+
+// Do czasu wczytania siatek i przy kazdym bledzie zostaje widok 2D.
+async function open3D() {
+  $("btn-view-3d").disabled = true;
+  try {
+    if (!view3d) {
+      const { createView3D } = await import("/static/view3d.mjs");
+      view3d = await createView3D($("view3d"), robotGeometry, () => {
+        view3d = null;
+        showView("2d");
+        toast("Przeglądarka wyłączyła WebGL — widok 2D. Kliknij 3D, żeby spróbować ponownie.");
+      });
+    }
+    showView("3d");
+    drawRobot();
+  } catch (e) {
+    console.error(e);
+    showView("2d");
+    toast("Widok 3D nie działa (WebGL albo siatki) — zostaje 2D");
+  } finally {
+    $("btn-view-3d").disabled = false;
+  }
+}
+
+$("btn-view-2d").onclick = () => { rememberView("2d"); showView("2d"); };
+$("btn-view-3d").onclick = () => { rememberView("3d"); open3D(); };
+$("btn-reset-camera").onclick = () => { if (view3d) view3d.resetCamera(); };
+
 // ------------------------------------------------------------ polaczenie
 async function refreshPorts() {
   const ports = await api("/api/ports");
@@ -197,7 +260,7 @@ $("btn-connect").onclick = () => guarded(async () => {
     toast("Łączenie z " + port + "…", true, 2000);
     await api("/api/connect", "POST", { port });
     toast("Połączono z " + port, true);
-    VIZ.clearTrail();
+    clearTrail();
   }
 });
 
@@ -233,7 +296,7 @@ $("btn-home").onclick = () => guarded(async () => {
   toast("Homing w toku…", true);
   await api("/api/home", "POST", {});
   toast("Homing zakończony", true);
-  VIZ.clearTrail();
+  clearTrail();
 });
 $("btn-stop").onclick = () => guarded(() => api("/api/stop", "POST"));
 $("btn-estop").onclick = () => guarded(async () => {
@@ -250,7 +313,7 @@ $("btn-grip-close").onclick = () => guarded(() => api("/api/grip", "POST", { clo
 $("btn-sethome-all").onclick = () => guarded(async () => {
   await api("/api/sethome", "POST", {});
   toast("HOME ustawiony ręcznie (wszystkie osie)", true);
-  VIZ.clearTrail();
+  clearTrail();
 });
 document.querySelectorAll("[data-sethome]").forEach(b => b.onclick = () => guarded(async () => {
   await api("/api/sethome", "POST", { axis: b.dataset.sethome });
@@ -287,6 +350,7 @@ async function loadPoints() {
     list.appendChild(li);
   });
   updateStepPointSelect();
+  drawRobot();
 }
 
 $("btn-teach").onclick = () => guarded(async () => {
@@ -448,6 +512,7 @@ $("raw-cmd").addEventListener("keydown", e => {
   await guarded(async () => {
     const g = await api("/api/geometry");
     VIZ.configure(g);
+    robotGeometry = g;
     $("sethome-pose").textContent =
       `J1 = ${g.sethome.j1}°, J2 = ${g.sethome.j2}° (ramię wyprostowane), Z = ${g.sethome.z} mm`;
     $("sethome-j2").textContent = `${g.home_j2}°`;
@@ -457,4 +522,7 @@ $("raw-cmd").addEventListener("keydown", e => {
   await guarded(loadPrograms);
   $("step-type").onchange();
   await guarded(loadStatus);
+  let saved = null;
+  try { saved = localStorage.getItem("scaraView"); } catch (_) { /* tryb prywatny */ }
+  if (saved !== "2d" && robotGeometry) await open3D();
 })();
