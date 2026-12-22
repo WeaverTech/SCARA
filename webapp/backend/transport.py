@@ -105,14 +105,14 @@ class _SimAxis:
 
 
 class SimulatedTransport:
-    """Symulator firmware SCARA-FW 2.4 na poziomie protokolu liniowego.
+    """Symulator firmware SCARA-FW 2.5 na poziomie protokolu liniowego.
 
     gripper: chwytak zalozony (GRIPPER_MOUNTED w config.h).
     """
 
     def __init__(self, gripper: bool = False) -> None:
         self.gripper = gripper
-        self._out: Deque[str] = deque(["READY SCARA-FW 2.4 (SIM)"])
+        self._out: Deque[str] = deque(["READY SCARA-FW 2.5 (SIM)"])
         self._lock = Lock()
         # Bazowe tempo osi przy 100% (zgodne z config.h: kroki/s / przelicznik).
         self.j1 = _SimAxis(J1_MAX_SPEED / kin.STEPS_PER_DEG_J1)
@@ -239,7 +239,7 @@ class SimulatedTransport:
         if cmd == "PING":
             self._reply("OK PONG")
         elif cmd == "VERSION":
-            self._reply(f"OK SCARA-FW 2.4 (SIM) GRIPPER={int(self.gripper)}")
+            self._reply(f"OK SCARA-FW 2.5 (SIM) GRIPPER={int(self.gripper)}")
         elif cmd == "STATUS":
             self._status(now)
         elif cmd == "SETHOME" or cmd.startswith("SETHOME "):

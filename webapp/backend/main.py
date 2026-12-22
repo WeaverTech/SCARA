@@ -14,8 +14,10 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import mimetypes
+from collections import deque
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Mapping, Optional, Set
+from typing import Deque, Mapping, Optional, Set
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
@@ -41,33 +43,68 @@ GRIPPER_PARTS = ("chwytak_korpus", "chwytak_szczeka_a", "chwytak_szczeka_b")
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/javascript", ".mjs")
 
-app = FastAPI(title="SCARA Web Control")
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    global _loop
+    _loop = asyncio.get_running_loop()
+    manager.set_event_handler(_broadcast)
+    yield
+    if manager.connected:
+        await asyncio.to_thread(manager.disconnect)
+    _loop = None
+
+
+app = FastAPI(title="SCARA Web Control", lifespan=_lifespan)
 storage = Storage()
 manager = RobotManager(storage)
 
-_ws_clients: Set[asyncio.Queue] = set()
+MAX_QUEUED_EVENTS = 500
+
+
+class _Client:
+    """Kolejka zdarzen jednej karty.
+
+    Uspiona albo wolna karta nie moze gromadzic zaleglosci bez konca: ze statusow
+    liczy sie tylko najnowszy, a nadmiar linii konsoli jest porzucany.
+    """
+
+    def __init__(self) -> None:
+        self._events: Deque[dict] = deque()
+        self._ready = asyncio.Event()
+
+    def put(self, event: dict) -> None:
+        if event["type"] == "status":
+            for i, queued in enumerate(self._events):
+                if queued["type"] == "status":
+                    del self._events[i]
+                    break
+        elif len(self._events) >= MAX_QUEUED_EVENTS:
+            for i, queued in enumerate(self._events):
+                if queued["type"] == "log":
+                    del self._events[i]
+                    break
+        self._events.append(event)
+        self._ready.set()
+
+    async def get(self) -> dict:
+        while not self._events:
+            self._ready.clear()
+            await self._ready.wait()
+        return self._events.popleft()
+
+
+_ws_clients: Set[_Client] = set()
 _loop: Optional[asyncio.AbstractEventLoop] = None
 
 
 def _broadcast(event: dict) -> None:
     """Wolane z watkow menedzera - przekazuje zdarzenie do klientow WS."""
-    if _loop is None:
+    loop = _loop
+    if loop is None or loop.is_closed():
         return
-    for q in list(_ws_clients):
-        _loop.call_soon_threadsafe(q.put_nowait, event)
-
-
-@app.on_event("startup")
-async def _startup() -> None:
-    global _loop
-    _loop = asyncio.get_running_loop()
-    manager.set_event_handler(_broadcast)
-
-
-@app.on_event("shutdown")
-async def _shutdown() -> None:
-    if manager.connected:
-        manager.disconnect()
+    for client in list(_ws_clients):
+        loop.call_soon_threadsafe(client.put, event)
 
 
 def _trusted_request(headers: Mapping[str, str]) -> bool:
@@ -390,7 +427,7 @@ async def websocket_endpoint(ws: WebSocket):
         await ws.close(code=1008)
         return
     await ws.accept()
-    q: asyncio.Queue = asyncio.Queue()
+    q = _Client()
     _ws_clients.add(q)
 
     async def send() -> None:

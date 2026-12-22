@@ -5,7 +5,7 @@ PRZED wykonaniem ruchu, wiec nieosiagalna trasa jest odrzucana w calosci.
 
 Robot staje po kazdym segmencie, dlatego sasiednie odcinki sa laczone, dopoki tor
 rzeczywisty nie odejdzie od prostej o wiecej niz TOLERANCE_MM. Miedzy koncami
-segmentu firmware (od 2.4) prowadzi osie wspolnie, czyli po prostej w katach.
+segmentu firmware (od 2.5) prowadzi osie wspolnie, czyli po prostej w katach.
 """
 
 from __future__ import annotations

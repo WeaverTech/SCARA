@@ -1,4 +1,4 @@
-"""Protokol firmware SCARA-FW 2.4 bez zaleznosci od ROS.
+"""Protokol firmware SCARA-FW 2.5 bez zaleznosci od ROS.
 
 Ten modul nie importuje rclpy, wiec jego testy dzialaja zwyklym pytestem.
 Transport to dowolny obiekt z metodami write_line(str) i read_line(timeout)

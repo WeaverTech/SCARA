@@ -23,7 +23,7 @@ Kinematyka jest w trzech miejscach: `config.h` (mm), `sim/kinematics.py` (m) i `
 
 ## 2. Parser protokołu firmware testowany na PC
 
-`main.ino` ma parser komend (`PING`, `MOVE`, `JOG`, `SETHOME`, `GRIP`…) przemieszany z obsługą AccelStepper. Wydzielić parsowanie i walidację (zasięg, limity, strefa kolumny) do nagłówka bez zależności od Arduino, skompilować go `g++` na PC i przetestować tymi samymi przypadkami co `SimulatedTransport` w `webapp/backend/transport.py`. Szkic dalej musi się kompilować na Mega (CI to sprawdza).
+`main.ino` ma parser komend (`PING`, `MOVE`, `JOG`, `SETHOME`, `GRIP`…) przemieszany z obsługą silników. Wydzielić parsowanie i walidację (zasięg, limity, strefa kolumny) do nagłówka bez zależności od Arduino, skompilować go `g++` na PC i przetestować tymi samymi przypadkami co `SimulatedTransport` w `webapp/backend/transport.py`. Szkic dalej musi się kompilować na Mega (CI to sprawdza).
 
 ## 3. Kalibracja L1/L2 z pomiarów
 

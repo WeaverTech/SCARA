@@ -59,6 +59,7 @@ struct SerialStub {
 };
 extern SerialStub Serial;
 
+#define _BV(b) (1u << (b))
 using std::isfinite;
 inline void delay(unsigned long) {}
 unsigned long millis();

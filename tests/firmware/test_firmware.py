@@ -2,8 +2,8 @@
 
 Model maszyny (krancowki, kroki na stopien, tabela kolizji) dostaje liczby
 WPROST z config/geometria_robota.yaml, a firmware ze swojego config.h, wiec test
-wykrywa rozjazd miedzy nimi. Atrapa nie odtwarza rampy AccelStepper ani czasu;
-kompilacje na Mega 2560 robi osobne zadanie CI.
+wykrywa rozjazd miedzy nimi. Kroki generuje prawdziwy motion.h; przerwanie timera
+zastepuje petla w host_main.cpp. Kompilacje na Mega 2560 robi osobne zadanie CI.
 """
 
 import random
@@ -455,7 +455,9 @@ def test_stop_interrupts_homing(firmware, trigger, axis, stop):
     assert r[1] == "OK"                      # odpowiedz na STOP po odpowiedzi na HOME
     assert "STATE=IDLE HOMED=0" in r[2]
     sent = re.search(r"#SENT .* J1=(\S+) J2=(\S+) Z=(\S+)", out)
-    assert positions(out)[0][axis] == pytest.approx(float(sent[axis + 1]), abs=0.1)
+    # ESTOP w miejscu (kilka krokow na odebranie komendy), STOP z rampa.
+    travelled = abs(positions(out)[0][axis] - float(sent[axis + 1]))
+    assert travelled < (0.25 if stop == "ESTOP" else 3)
 
 
 def test_other_commands_during_homing_are_busy(firmware):
@@ -505,7 +507,8 @@ def test_homing_from_behind_switch(firmware):
 
 def test_stop_during_move(firmware):
     out = run(firmware, ["HOME", "JOG J1 0", "JOG J1 90", "@J1=30 STOP", "STATUS"])
-    assert positions(out)[2][0] == pytest.approx(30, abs=0.5)
+    # Droga hamowania z pelnej predkosci: v^2 / 2a = 4000 krokow = 22.5 st.
+    assert positions(out)[2][0] == pytest.approx(30 + 22.5, abs=0.5)
     assert out.count("DONE") == 2
     assert "HOMED=1" in all_replies(out)[-1]
 
@@ -765,8 +768,8 @@ def test_z_stays_powered_after_estop_in_homing(firmware):
 
 
 def test_version_reports_gripper(firmware, firmware_tool):
-    assert replies(run(firmware, ["VERSION"])) == ["OK SCARA-FW 2.4 GRIPPER=0"]
-    assert replies(run(firmware_tool, ["VERSION"])) == ["OK SCARA-FW 2.4 GRIPPER=1"]
+    assert replies(run(firmware, ["VERSION"])) == ["OK SCARA-FW 2.5 GRIPPER=0"]
+    assert replies(run(firmware_tool, ["VERSION"])) == ["OK SCARA-FW 2.5 GRIPPER=1"]
 
 
 # ------------------------------------------------- ruch wszystkich osi razem

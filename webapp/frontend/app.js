@@ -173,7 +173,7 @@ let robotGeometry = null;
 
 function drawRobot() {
   const status = connected ? robotStatus : {};
-  VIZ.draw(status, points);
+  VIZ.draw(status, points, viewMode === "2d");
   if (view3d) view3d.update(status, points);
   const warning = status.j1 === undefined
     ? "BRAK POŁĄCZENIA — to nie jest pozycja robota"
@@ -196,6 +196,7 @@ function showView(mode) {
   $("btn-view-2d").classList.toggle("sel", !is3d);
   $("btn-view-3d").classList.toggle("sel", is3d);
   if (view3d) view3d.setActive(is3d);
+  if (!is3d) drawRobot();
 }
 
 function rememberView(mode) {
@@ -305,6 +306,10 @@ $("btn-home").onclick = () => guarded(async () => {
   clearTrail();
 });
 $("btn-stop").onclick = () => guarded(() => api("/api/stop", "POST"));
+// Esc = STOP z kazdego miejsca panelu, takze przy pisaniu w polu.
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !e.repeat && connected) $("btn-stop").click();
+});
 $("btn-estop").onclick = () => guarded(async () => {
   await api("/api/estop", "POST");
   toast("E-STOP: silniki J1, J2, TOOL odłączone, Z trzyma. Wymagany HOME");

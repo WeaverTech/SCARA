@@ -3,7 +3,7 @@
 [![CI](https://github.com/WeaverTech/SCARA/actions/workflows/ci.yml/badge.svg)](https://github.com/WeaverTech/SCARA/actions/workflows/ci.yml) · licencja [MIT](LICENSE)
 
 > **In English.** A desktop SCARA arm I design and build myself: 2020 aluminium frame, a 3D-printed cycloidal shoulder reducer (20:1), belt-driven elbow and tool (GT2 60/16), Z column and a rotating end effector. The repository holds the whole software stack:
-> Arduino Mega 2560 firmware (C++, AccelStepper, own serial protocol, inverse kinematics, homing),
+> Arduino Mega 2560 firmware (C++, own timer-interrupt step generator and serial protocol, inverse kinematics, homing),
 > a browser teach pendant (FastAPI + WebSocket backend, vanilla JS canvas frontend, linear interpolation, point/program storage, built-in protocol simulator so it runs without hardware),
 > a ROS 2 (Jazzy) driver package with launch, rosbag recording and launch_testing,
 > a Python serial client, a kinematics/URDF/PyBullet simulation and a parametric CadQuery model with a beam-stiffness analysis of the next Z axis.
@@ -32,7 +32,7 @@ Robot SCARA na profilach aluminiowych 2020, z przekładnią cykloidalną na bark
 ## Mapa katalogów
 
 ```text
-src/main/     firmware Arduino (config.h + main.ino), SCARA-FW 2.4
+src/main/     firmware Arduino (config.h + main.ino), SCARA-FW 2.5
 webapp/       teach pendant: FastAPI + przeglądarka, jog, punkty, programy
 host/         cienki klient szeregowy (pyserial)
 sim/          kinematyka, URDF, testy, symulacja PyBullet
@@ -46,7 +46,7 @@ Jedno źródło danych mechanicznych: [`config/geometria_robota.yaml`](config/ge
 
 ## Uruchomienie
 
-Firmware: Arduino IDE albo `arduino-cli`, płytka **Arduino Mega 2560**, biblioteka **AccelStepper**, szkic [`src/main/main.ino`](src/main/main.ino), 115200 baud. Łokieć da się wyłączyć przez `ELBOW_PRESENT` w `config.h` (nie w `main.ino`).
+Firmware: Arduino IDE albo `arduino-cli`, płytka **Arduino Mega 2560**, biblioteka **Servo**, szkic [`src/main/main.ino`](src/main/main.ino), 115200 baud. Łokieć da się wyłączyć przez `ELBOW_PRESENT` w `config.h` (nie w `main.ino`).
 
 ```bash
 # panel webowy (port "sim" = bez robota)
@@ -65,6 +65,6 @@ Szczegóły protokołu (`PING`, `MOVE`, `JOG`, `SETHOME`, `GRIP`) są w [`host/R
 
 ## Stan w jednym akapicie
 
-Kod opisuje mechanikę V3 z modelu Fusion: oś Z na trzech wałkach i śrubie T8x8, bark na przekładni cykloidalnej, łokieć i efektor na paskach 60/16. Wartości są z modelu, niezmierzone, a robot nie był z nimi uruchamiany. Firmware 2.4 umie jechać po kinematyce odwrotnej, homować (albo przyjąć pozycję ręcznie przez `SETHOME`) i gada z panelem webowym. `cad/v1/` i `cad/v2/` to wcześniejsza maszyna i wcześniejsza propozycja osi Z.
+Kod opisuje mechanikę V3 z modelu Fusion: oś Z na trzech wałkach i śrubie T8x8, bark na przekładni cykloidalnej, łokieć i efektor na paskach 60/16. Wartości są z modelu, niezmierzone, a robot nie był z nimi uruchamiany. Firmware 2.5 umie jechać po kinematyce odwrotnej, homować (albo przyjąć pozycję ręcznie przez `SETHOME`) i gada z panelem webowym. `cad/v1/` i `cad/v2/` to wcześniejsza maszyna i wcześniejsza propozycja osi Z.
 
 ![Propozycja v2](cad/v2/renders/v2_enclosed_iso.png)

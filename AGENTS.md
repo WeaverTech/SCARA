@@ -23,7 +23,7 @@ Dane mechaniczne robota w wersji z modelu Fusion `SCARA_FRAME_V3` są w [`config
 
 Przeczytaj [`docs/STATUS.md`](docs/STATUS.md). Liczby mechaniczne bierz tylko z [`config/geometria_robota.yaml`](config/geometria_robota.yaml), a nie z `cad/v1/SCARA.step` (L1 ≈ 170 mm, pasek na osi Z) ani ze starszych opisów (J2 14:1).
 
-Python (`webapp/`, `sim/`, `ros2/`) wczytuje je z YAML przez `webapp/backend/geometry.py`. Ręcznie przepisane są tylko [`src/main/config.h`](src/main/config.h) i [`sim/scara.urdf`](sim/scara.urdf); zgodność pilnują testy. Piny, prędkości, `ELBOW_PRESENT` i wersja `SCARA-FW 2.4` są w `config.h`.
+Python (`webapp/`, `sim/`, `ros2/`) wczytuje je z YAML przez `webapp/backend/geometry.py`. Ręcznie przepisane są tylko [`src/main/config.h`](src/main/config.h) i [`sim/scara.urdf`](sim/scara.urdf); zgodność pilnują testy. Piny, prędkości, `ELBOW_PRESENT` i wersja `SCARA-FW 2.5` są w `config.h`.
 
 Miejsca oparte na założeniu mają komentarz `TODO geometria Pn` (`grep -rn "TODO geometria"`), a pytania są w [`docs/pytania_geometria.md`](docs/pytania_geometria.md).
 
@@ -33,7 +33,7 @@ Miejsca oparte na założeniu mają komentarz `TODO geometria Pn` (`grep -rn "TO
 
 | Katalog | Rola | Wejście |
 | --- | --- | --- |
-| `src/main/` | firmware Mega 2560, AccelStepper | `config.h`, `main.ino` |
+| `src/main/` | firmware Mega 2560 | `config.h`, `main.ino`, kroki: `motion.h` |
 | `webapp/` | GUI teach pendant, FastAPI, port `sim` | `webapp/README.md` |
 | `host/` | klient szeregowy | `host/README.md` |
 | `sim/` | FK/IK, URDF, PyBullet | `sim/README.md` |
@@ -42,6 +42,7 @@ Miejsca oparte na założeniu mają komentarz `TODO geometria Pn` (`grep -rn "TO
 | `cad/v2/` | model CadQuery nowej osi Z, sztywność, rendery | `cad/v2/README.md` |
 | `cad/v3/` | siatki 3D aktualnego robota (GLB, STL), 5 ruchomych części | `cad/v3/README.md` |
 | `tests/firmware/` | `main.ino` na PC (g++) z atrapą sprzętu | `test_firmware.py` |
+| `tests/avr/` | skompilowany szkic w simavr: czy Mega nadąża z krokami | `test_avr_timing.py` |
 | `docs/` | stan, okablowanie, historia | `docs/README.md` |
 
 Kinematyka w milimetrach jest zdublowana: `sim/kinematics.py` (metry) i `webapp/backend/kinematics_mm.py` (milimetry). Stałe obu pochodzą z tego samego loadera YAML.
@@ -61,7 +62,7 @@ python3 -m pytest -q tests/firmware   # z katalogu głównego, wymaga g++
 
 Pełny test pakietu ROS 2 (`colcon test --base-paths ros2`) wymaga ROS 2 Jazzy; CI robi go w kontenerze `ros:jazzy-ros-base`.
 
-To samo, plus kompilację `src/main` na Mega 2560 (`arduino-cli`, AccelStepper, Servo), robi CI w `.github/workflows/ci.yml` przy każdym pushu na `main` i przy każdym PR. Kolejne zadania są w [`docs/ROADMAP.md`](docs/ROADMAP.md).
+To samo, plus kompilację `src/main` na Mega 2560 (`arduino-cli`, Servo) i test czasu kroków na symulowanym procesorze (`tests/avr`, simavr), robi CI w `.github/workflows/ci.yml` przy każdym pushu na `main` i przy każdym PR. Kolejne zadania są w [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 Model 3D v2 (`cad/v2/z_gantry_v2.py`, `render.py`) potrzebuje CadQuery i PyVista z `cad/v2/requirements.txt`. Sam test sztywności ich nie wymaga. Ramię w eksporcie STEP jest wczytywane z `cad/v1/SCARA.step`.
 

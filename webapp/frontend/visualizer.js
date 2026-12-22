@@ -58,8 +58,11 @@ const VIZ = (() => {
     ctx.stroke();
   }
 
-  function draw(status, points) {
+  // visible = false: tylko dopisz slad (widok 3D zaslania canvas).
+  function draw(status, points, visible = true) {
     if (!R_MAX) return;  // geometria jeszcze nie wczytana
+    if (status && status.j1 !== undefined) track(status);
+    if (!visible) return;
     computeTransform();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -101,11 +104,6 @@ const VIZ = (() => {
     const tx = ex + L2 * Math.cos(t12), ty = ey + L2 * Math.sin(t12);
 
     // Slad TCP.
-    const last = trail[trail.length - 1];
-    if (!last || Math.hypot(tx - last[0], ty - last[1]) > 0.2) {
-      trail.push([tx, ty]);  // postoj nie wypycha sladu
-      if (trail.length > 400) trail.shift();
-    }
     ctx.beginPath();
     trail.forEach(([px, py], i) => {
       const [sx, sy] = worldToScreen(px, py);
@@ -125,6 +123,17 @@ const VIZ = (() => {
     // Wskaznik kata narzedzia.
     const phi = t12 + (status.tool * Math.PI / 180);
     line(tx, ty, tx + 18 * Math.cos(phi), ty + 18 * Math.sin(phi), "#ffb347", 2);
+  }
+
+  function track(status) {
+    const t1 = status.j1 * Math.PI / 180;
+    const t12 = (status.j1 + status.j2) * Math.PI / 180;
+    const x = L1 * Math.cos(t1) + L2 * Math.cos(t12);
+    const y = L1 * Math.sin(t1) + L2 * Math.sin(t12);
+    const last = trail[trail.length - 1];
+    if (last && Math.hypot(x - last[0], y - last[1]) <= 0.2) return;  // postoj
+    trail.push([x, y]);
+    if (trail.length > 400) trail.shift();
   }
 
   function clearTrail() { trail = []; }

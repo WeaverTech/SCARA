@@ -34,6 +34,8 @@ from .storage import Storage
 from .transport import open_transport
 
 STATUS_POLL_INTERVAL = 0.1
+STATUS_REPEAT_INTERVAL = 1.0
+MISSED_STATUS_LIMIT = 2
 DEFAULT_CMD_TIMEOUT = 5.0
 # Najgorszy przypadek (Z 271 mm przy 2 mm/s + J2 + J1) to ok. 4 min.
 # Najwolniejszy przypadek: caly zakres Z przy SPEED 10% trwa ok. 355 s, a pelny
@@ -48,7 +50,7 @@ PING_TIMEOUT = 3.0
 PING_ATTEMPTS = 3
 PING_RETRY_DELAY = 1.5
 # Wersja firmware wymagana przez ten backend (src/main/config.h: FW_VERSION).
-EXPECTED_FW = "SCARA-FW 2.4"
+EXPECTED_FW = "SCARA-FW 2.5"
 
 
 class RobotError(RuntimeError):
@@ -65,7 +67,8 @@ class SequenceAborted(Exception):
 class _Pending:
     """Komenda czekajaca na swoja linie OK/ERR."""
 
-    def __init__(self) -> None:
+    def __init__(self, quiet: bool = False) -> None:
+        self.quiet = quiet  # odpytywanie STATUS - nie trafia do konsoli GUI
         self.event = Event()
         self.line = ""
         self.abandoned = False  # minal timeout, nikt juz nie czeka
@@ -295,7 +298,12 @@ class RobotManager:
                 return
             if not line:
                 continue
-            self._emit({"type": "log", "direction": "rx", "line": line})
+            pending = None
+            if line.startswith(("OK", "ERR")) and not line.startswith("ERR LIMIT_HIT"):
+                with self._write_lock:
+                    pending = self._pending.popleft() if self._pending else None
+            if pending is None or not pending.quiet:
+                self._emit({"type": "log", "direction": "rx", "line": line})
             if line == "DONE":
                 self._moving = False
                 self._done_event.set()
@@ -303,15 +311,18 @@ class RobotManager:
                 with self._status_lock:
                     self._status = {"fw": line}
                 self._ready_event.set()
+                if self._poller_thread is not None:
+                    # Reset w trakcie pracy (spadek napiecia, zaklocenie): robot stoi,
+                    # stracil pozycje i nie wysle DONE.
+                    self._fail_pending("RESET Arduino uruchomilo sie ponownie - wymagany HOME")
+                    self._emit({"type": "alarm", "detail": "Arduino uruchomilo sie ponownie "
+                                "w trakcie pracy - wymagany HOME"})
             elif line.startswith("ERR LIMIT_HIT"):
                 # Asynchroniczne - to nie jest odpowiedz na zadna komende.
                 self._end_motion(line[4:])
                 self._emit({"type": "alarm", "detail": line})
-            elif line.startswith(("OK", "ERR")):
-                with self._write_lock:
-                    pending = self._pending.popleft() if self._pending else None
-                if pending is not None:
-                    pending.resolve(line)
+            elif pending is not None:
+                pending.resolve(line)
 
     def _end_motion(self, error: str) -> None:
         """Ruch przerwany bez DONE: budzi wait_done()."""
@@ -319,16 +330,17 @@ class RobotManager:
         self._moving = False
         self._done_event.set()
 
-    def _fail_pending(self) -> None:
-        """Polaczenie zerwane: nikt nie moze czekac na odpowiedz do timeoutu."""
+    def _fail_pending(self, reason: str = "NOT_CONNECTED polaczenie zakonczone") -> None:
+        """Odpowiedzi juz nie przyjda: nikt nie moze czekac na nie do timeoutu."""
         with self._write_lock:
             waiting = list(self._pending)
             self._pending.clear()
         for pending in waiting:
-            pending.resolve("ERR NOT_CONNECTED polaczenie zakonczone")
-        self._end_motion("NOT_CONNECTED polaczenie zakonczone")
+            pending.resolve(f"ERR {reason}")
+        self._end_motion(reason)
 
     def _poller_loop(self) -> None:
+        missed, sent, sent_at = 0, None, 0.0
         while self._alive.is_set():
             time.sleep(STATUS_POLL_INTERVAL)
             if not self._alive.is_set() or self._transport is None:
@@ -337,19 +349,35 @@ class RobotManager:
             if not self._cmd_lock.acquire(blocking=False):
                 continue
             try:
-                reply = self._send_and_wait("STATUS", timeout=2.0)
-            except (RobotError, TimeoutError):
+                reply = self._send_and_wait("STATUS", timeout=2.0, quiet=True)
+            except TimeoutError:
+                missed += 1
+                if missed == MISSED_STATUS_LIMIT:
+                    # Port dziala, ale firmware milczy: ostatnia pozycja jest stara.
+                    with self._status_lock:
+                        self._status = {}
+                    sent = None
+                    self._emit({"type": "status", "data": self.status()})
+                    self._emit({"type": "alarm", "detail": "Robot nie odpowiada na STATUS "
+                                "- uzyj wylacznika 24 V, jesli sie rusza"})
+                continue
+            except (RobotError, OSError):
                 continue
             finally:
                 self._cmd_lock.release()
             status = self._parse_status(reply)
             with self._status_lock:
                 self._status = status
-            self._emit({"type": "status", "data": self.status()})
+            missed = 0
+            # W bezruchu wystarczy przypomnienie co sekunde.
+            data, now = self.status(), time.monotonic()
+            if data != sent or now - sent_at >= STATUS_REPEAT_INTERVAL:
+                sent, sent_at = data, now
+                self._emit({"type": "status", "data": data})
 
     # -------------------------------------------------------------- komendy
-    def _write(self, cmd: str, urgent: bool = False) -> _Pending:
-        pending = _Pending()
+    def _write(self, cmd: str, urgent: bool = False, quiet: bool = False) -> _Pending:
+        pending = _Pending(quiet)
         with self._write_lock:
             transport = self._transport
             if transport is None or not self._alive.is_set():
@@ -367,7 +395,8 @@ class RobotManager:
             except Exception:
                 self._pending.remove(pending)
                 raise
-        self._emit({"type": "log", "direction": "tx", "line": cmd})
+        if not quiet:
+            self._emit({"type": "log", "direction": "tx", "line": cmd})
         return pending
 
     @staticmethod
@@ -382,9 +411,9 @@ class RobotManager:
         raise RobotError(parts[1] if len(parts) > 1 else "UNKNOWN",
                          parts[2] if len(parts) > 2 else "")
 
-    def _send_and_wait(self, cmd: str, timeout: float) -> str:
+    def _send_and_wait(self, cmd: str, timeout: float, quiet: bool = False) -> str:
         """Wysyla komende, zwraca tresc odpowiedzi OK. Wolac pod _cmd_lock."""
-        return self._wait_reply(self._write(cmd), cmd, timeout)
+        return self._wait_reply(self._write(cmd, quiet=quiet), cmd, timeout)
 
     def command(self, cmd: str, timeout: float = DEFAULT_CMD_TIMEOUT) -> str:
         with self._cmd_lock:
