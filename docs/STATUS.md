@@ -11,7 +11,7 @@ Data opisu: 2026-12-22. Źródła: [`config/geometria_robota.yaml`](../config/ge
 | Mechanika V3 (obowiązuje) | Oś Z na trzech wałkach ze śrubą T8x8, bark J1 na przekładni cykloidalnej, **łokieć J2 i efektor J3 na paskach GT2 60/16 (3.75:1)**. Zaprojektowana, niezbudowana: ramię J1–J3 wydrukowane wcześniej, wózek Z v14 do druku. | `config/geometria_robota.yaml`, `docs/GEOMETRIA.md` |
 | Mechanika v1 (poprzednia) | Model Fusion: rama 2020, dwa wałki 8 mm, pasek GT2, dwie przekładnie cykloidalne, trzy NEMA 17 na ramieniu, silnik Z na szczycie wieży. | `cad/v1/SCARA.step`, `cad/v1/ramie.step`, `cad/v1/renders/` |
 | Firmware | SCARA-FW 2.2. IK w płaszczyźnie, homing Z → J2 → J2 na 0 → J1, odrzucanie ruchów w strefie kolizji J1–J2, `SETHOME` / `JOGR` bez krańcówek, `SPEED`, gripper SG90. | `src/main/` |
-| Panel | Teach pendant w przeglądarce, punkty, programy, interpolacja liniowa, port `sim`. | `webapp/` |
+| Panel | Teach pendant w przeglądarce, punkty, programy, interpolacja liniowa, widok 2D i 3D (siatki `cad/v3`), port `sim`. | `webapp/` |
 | Klient | Ten sam protokół, bez GUI. | `host/scara_client.py` |
 | Symulacja | FK/IK i URDF. Stałe Pythona wczytywane z YAML (`webapp/backend/geometry.py`), URDF pilnowany testem. | `sim/` |
 | ROS 2 | Pakiet `scara_ros` (Jazzy): `/joint_states` zgodne z URDF, `move_to`, serwisy `home`/`grip`/`stop`, launch z `robot_state_publisher` i rosbagiem. Sprawdzony na symulatorze protokołu; na robocie jeszcze nie. | `ros2/scara_ros/` |

@@ -72,7 +72,19 @@ main {
 .subsection { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 10px; }
 .inline { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 #canvas-wrap { position: relative; }
-canvas { width: 100%; background: #0a0e12; border-radius: 8px; border: 1px solid var(--border); display: block; }
+#view3d { width: 100%; aspect-ratio: 900 / 640; }
+#canvas-wrap #view3d canvas { height: 100%; cursor: grab; touch-action: none; }
+#canvas-wrap #view3d canvas:active { cursor: grabbing; }
+#viz-head { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+#viz-head h2 { margin: 0; flex: 1; }
+#viz-head button.sel { background: var(--accent); color: #06202f; border-color: var(--accent); }
+#viz-warning {
+  position: absolute; top: 10px; left: 10px; right: 10px; text-align: center;
+  padding: 8px 12px; border-radius: 8px; font-weight: 700; pointer-events: none;
+  background: var(--warn); color: #3a2600;
+}
+[hidden] { display: none !important; }
+#canvas-wrap canvas { width: 100%; background: #0a0e12; border-radius: 8px; border: 1px solid var(--border); display: block; }
 #pos-readout {
   display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px;
   font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted);
@@ -186,7 +198,7 @@ input[type=range] { accent-color: var(--accent); }
         Dojedź jogiem osiowym do pozycji
         <span id="sethome-pose">—</span> i ustaw HOME.
         Przycisk pojedynczy J2 oznacza krańcówkę J2 (<span id="sethome-j2">—</span>);
-        <b>nie</b> ustawiaj J1 i J2 na krańcówkach jednocześnie — ramię uderzy w wózek.
+        <b>nie</b> ustawiaj J1 i J2 na krańcówkach jednocześnie — ramię uderzy w słupek ramy.
         Jog działa też przed homingiem, ale wtedy <b>bez limitów</b> — uważaj.
       </p>
       <button id="btn-sethome-all" class="good" style="width:100%;margin-bottom:6px">
@@ -202,8 +214,17 @@ input[type=range] { accent-color: var(--accent); }
   </section>
 
   <section class="panel" id="panel-viz">
-    <h2>Wizualizacja (widok z góry)</h2>
-    <div id="canvas-wrap"><canvas id="canvas" width="900" height="640"></canvas></div>
+    <div id="viz-head">
+      <h2>Wizualizacja</h2>
+      <button id="btn-reset-camera" title="Lewy przycisk: obrót, kółko: przybliżenie, prawy: przesunięcie" hidden>Reset kamery</button>
+      <button id="btn-view-2d" class="sel">2D</button>
+      <button id="btn-view-3d">3D</button>
+    </div>
+    <div id="canvas-wrap">
+      <canvas id="canvas" width="900" height="640"></canvas>
+      <div id="view3d" hidden></div>
+      <div id="viz-warning"></div>
+    </div>
     <div id="pos-readout">
       <span>X: <b id="ro-x">—</b> mm</span><span>Y: <b id="ro-y">—</b> mm</span>
       <span>Z: <b id="ro-z">—</b> mm</span><span>J1: <b id="ro-j1">—</b>°</span>
@@ -271,6 +292,12 @@ input[type=range] { accent-color: var(--accent); }
 </main>
 
 <div id="toast"></div>
+<script type="importmap">
+{ "imports": {
+  "three": "/static/vendor/three/build/three.module.min.js",
+  "three/addons/": "/static/vendor/three/addons/"
+} }
+</script>
 <script src="/static/visualizer.js"></script>
 <script src="/static/app.js"></script>
 </body>

@@ -70,6 +70,10 @@ stronie nie:
   zapis w `data/programs.json`.
 - **Interpolacja liniowa**: trasa TCP dzielona na segmenty 2 mm, cala trasa
   walidowana przed startem (zasieg, limity stawow, strefa kolizji kolumny).
+- **Widok 3D** (Three.js z `frontend/vendor/three`, dziala bez internetu): siatki z
+  `cad/v3/glb` przez backend, slad koncowki, zapisane punkty, obrot i przyblizanie
+  mysza, reset kamery. Klatka powstaje tylko przy zmianie. Bez bazowania robot jest
+  polprzezroczysty z ostrzezeniem. Gdy WebGL nie dziala, zostaje widok 2D.
 - **Wizualizacja 2D** na zywo: ramie, obszar roboczy, strefa wykluczenia,
   punkty, slad TCP (polling STATUS ~10 Hz przez WebSocket).
 - **Bezpieczenstwo**: STOP (rampa) i E-STOP (odciecie sterownikow, wymagany

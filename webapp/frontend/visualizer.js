@@ -101,8 +101,11 @@ const VIZ = (() => {
     const tx = ex + L2 * Math.cos(t12), ty = ey + L2 * Math.sin(t12);
 
     // Slad TCP.
-    trail.push([tx, ty]);
-    if (trail.length > 400) trail.shift();
+    const last = trail[trail.length - 1];
+    if (!last || Math.hypot(tx - last[0], ty - last[1]) > 0.2) {
+      trail.push([tx, ty]);  // postoj nie wypycha sladu
+      if (trail.length > 400) trail.shift();
+    }
     ctx.beginPath();
     trail.forEach(([px, py], i) => {
       const [sx, sy] = worldToScreen(px, py);

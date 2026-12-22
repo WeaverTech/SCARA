@@ -12,6 +12,7 @@ Port "sim" uruchamia wbudowany symulator (praca bez sprzetu).
 from __future__ import annotations
 
 import asyncio
+import mimetypes
 from pathlib import Path
 from typing import Optional, Set
 
@@ -20,6 +21,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import kinematics_mm as kin
+from .geometry import GEOMETRY
 from .models import (ConnectRequest, GripRequest, HomeRequest,
                      JogRelativeRequest, JogRequest, MoveRequest, Point,
                      Program, RawCommandRequest, SetHomeRequest, SpeedRequest)
@@ -28,6 +30,12 @@ from .storage import Storage
 from .transport import J2_SETHOME_ALL_DEG, list_serial_ports
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+MODEL_DIR = Path(__file__).resolve().parents[2] / GEOMETRY.model_dir
+
+# Windows bierze typy z rejestru i .js bywa tam "text/plain" - przegladarka
+# odrzuca wtedy moduly (widok 3D).
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/javascript", ".mjs")
 
 app = FastAPI(title="SCARA Web Control")
 storage = Storage()
@@ -195,7 +203,19 @@ def api_geometry():
         "sethome": {"j1": kin.J1_HOME_POS_DEG, "j2": J2_SETHOME_ALL_DEG,
                     "z": kin.Z_HOME_POS_MM},
         "home_j2": kin.J2_HOME_POS_DEG,
+        "tip_z": GEOMETRY.tip_z_mm,
     }
+
+
+@app.get("/api/model3d/{part}.glb")
+def api_model3d(part: str):
+    """Siatka czesci robota wprost z cad/v3 (bez kopii w webapp)."""
+    path = MODEL_DIR / "glb" / f"{part}.glb"
+    if part not in GEOMETRY.model_parts or not path.is_file():
+        raise HTTPException(status_code=404, detail=f"brak siatki 3D: {part}")
+    # no-cache: przegladarka pyta o zmiany, wiec nowy model widac od razu.
+    return FileResponse(path, media_type="model/gltf-binary",
+                        headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/ik")

@@ -57,6 +57,10 @@ class Geometry:
     # (|J1|, najwieksze |J2| przy tym samym znaku) - YAML: kolizje[1].limit_J2_deg
     collision_table: Tuple[Tuple[float, float], ...]
     homing_max_abs_j1: float
+    # Widok 3D: katalog siatek wzgledem repo, czesci, wysokosc koncowki przy Z = 0
+    model_dir: str
+    model_parts: Tuple[str, ...]
+    tip_z_mm: float
 
     def steps_per_deg(self, ratio: float) -> float:
         return self.motor_steps * self.microsteps * ratio / 360.0
@@ -152,6 +156,9 @@ def load(path: Optional[Path] = None) -> Geometry:
         z_home=z_home,
         collision_table=collision_table,
         homing_max_abs_j1=float(data["bazowanie"]["warunek_startu"]["max_abs_J1_deg"]),
+        model_dir=str(data["model_3d"]["katalog"]),
+        model_parts=tuple(data["model_3d"]["czesci"]),
+        tip_z_mm=float(data["obrys_dla_TCP_mm"]["spod_czlonu_2_z_przy_Z0"]),
     )
 
 
