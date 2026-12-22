@@ -64,8 +64,14 @@ jobs:
       - run: |
           arduino-cli core update-index
           arduino-cli core install arduino:avr
-          arduino-cli lib install AccelStepper Servo
-      - run: arduino-cli compile --fqbn arduino:avr:mega src/main
+          arduino-cli lib install Servo
+      - run: arduino-cli compile --fqbn arduino:avr:mega --output-dir build src/main
+      # ten sam plik na symulowanym ATmega2560: czas krokow, STOP, serwo
+      - name: czas krokow (simavr)
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q libsimavr-dev libelf-dev
+          pip install -q pytest pyyaml
+          SCARA_ELF="$PWD/build/main.ino.elf" python3 -m pytest -q tests/avr
       - name: wariant z chwytakiem
         run: >
           arduino-cli compile --fqbn arduino:avr:mega

@@ -13,12 +13,12 @@ pip install -r requirements.txt
 
 Kazda komenda dostaje jedna linie odpowiedzi `OK[ dane]` lub `ERR KOD opis`.
 Po zakonczeniu ruchu kontroler wysyla asynchronicznie `DONE`.
-Po resecie kontroler wysyla `READY SCARA-FW 2.4` (tresc z `FW_VERSION` w `config.h`).
+Po resecie kontroler wysyla `READY SCARA-FW 2.5` (tresc z `FW_VERSION` w `config.h`).
 
 | Komenda | Odpowiedz | Opis |
 | --- | --- | --- |
 | `PING` | `OK PONG` | test lacza |
-| `VERSION` | `OK SCARA-FW 2.4 GRIPPER=0\|1` | wersja firmware i `GRIPPER_MOUNTED` z `config.h` |
+| `VERSION` | `OK SCARA-FW 2.5 GRIPPER=0\|1` | wersja firmware i `GRIPPER_MOUNTED` z `config.h` |
 | `STATUS` | `OK STATE=.. HOMED=.. X=.. Y=.. Z=.. J1=.. J2=.. TOOL=.. SPEED=.. GRIP=.. JAW=.. [TWIST=..]` | pelny stan; `JAW` = rozstaw szczek [mm], `TWIST` = skret przewodu J3, gdy inny niz `TOOL` |
 | `HOME [J1\|J2\|Z]` | `OK` / `ERR HOMING_FAIL ...` | homing na krancowkach (bez argumentu: Z, J2, J2 na 0, J1; `HOME J1` wymaga wczesniej `HOME J2`) |
 | `SETHOME [J1\|J2\|Z\|TOOL] [wart]` | `OK` | homing reczny: J1 i Z = krancowki z config.h, J2 = 0 (wyprostowane); `SETHOME J2` = krancowka J2; albo podana wartosc |

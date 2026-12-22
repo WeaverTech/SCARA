@@ -25,37 +25,55 @@ static std::deque<Trigger> triggers;
 static void (*isr[64])() = {};
 static const char* NAMES[] = {"J1", "J2", "Z", "TOOL"};
 
-// Czas modelu: jeden loop() = 0.25 ms (os z 4000 krokow/s robi 1 krok na loop).
+// Czas modelu: jedno advance() = 0.25 ms. Bez STUB_TIMED prowadzaca os robi wtedy
+// jeden krok niezaleznie od predkosci (szybkie testy logiki), a z STUB_TIMED kroki
+// wypadaja w chwilach policzonych przez motion.h, jak w przerwaniu Timer1.
 static unsigned long loops = 0;
 unsigned long millis() { return loops / 4; }
 
 // Najwieksza roznica postepu miedzy osiami jednego ruchu: 0 = jada wspolnie.
 static double desync = 0;
-static void trackSync() {
-  static bool moving = false;
-  static long from[4], length[4];
-  AccelStepper* axes[] = {&axisJ1, &axisJ2, &axisZ, &axisTool};
-  if (!moving && anyAxisMoving())
-    for (int i = 0; i < 4; ++i) {
-      from[i] = axes[i]->currentPosition();
-      length[i] = axes[i]->distanceToGo();
-    }
-  moving = anyAxisMoving();
-  double lo = 1, hi = 0;
-  for (int i = 0; moving && i < 4; ++i) {
-    if (std::labs(length[i]) < 200) continue;  // jeden krok to za duza czesc drogi
-    const double p = double(axes[i]->currentPosition() - from[i]) / length[i];
-    lo = std::fmin(lo, p);
-    hi = std::fmax(hi, p);
+static void motorStep() {
+  static long from[4];
+  static bool wasMoving = false;
+  static double due = 0;
+  Axis* axes[] = {&axisJ1, &axisJ2, &axisZ, &axisTool};
+  const double now = loops * 0.00025;
+  if (motion.moving() && !wasMoving) {
+    for (int i = 0; i < 4; ++i) from[i] = axes[i]->position();
+    due = now + motion.intervalTicks() / Motion::TICKS_PER_S;
   }
-  desync = std::fmax(desync, hi - lo);
+  while (motion.moving()) {
+#ifdef STUB_TIMED
+    if (due > now) break;
+#endif
+    motion.step();
+    due += motion.intervalTicks() / Motion::TICKS_PER_S;  // ustalony w step()
+    motion.planNext();
+    double lo = 1, hi = 0;
+    for (int i = 0; i < 4; ++i) {
+      if (axes[i]->moveSteps() < 200) continue;  // jeden krok to za duza czesc drogi
+      const double p = std::labs(axes[i]->position() - from[i]) / double(axes[i]->moveSteps());
+      lo = std::fmin(lo, p);
+      hi = std::fmax(hi, p);
+    }
+    desync = std::fmax(desync, hi - lo);
+#ifndef STUB_TIMED
+    break;
+#endif
+  }
+  wasMoving = motion.moving();
+}
+
+static void advance() {
+  ++loops;
+  Serial.drain(0.25);
+  motorStep();
 }
 
 static void tick() {
   loop();
-  ++loops;
-  Serial.drain(0.25);
-  if (state != State::HOMING) trackSync();
+  advance();
 }
 
 static int axisOf(uint8_t pin) {
@@ -65,6 +83,7 @@ static int axisOf(uint8_t pin) {
 void physicalEnable(uint8_t pin, bool on) { enabled[axisOf(pin)] = on; }
 
 int SerialStub::available() {
+  if (state == State::HOMING) advance();  // homing blokuje loop() i sam czyta port
   if (!triggers.empty()) {
     const Trigger& t = triggers.front();
     if ((phys[t.axis] > t.value) != t.above) {

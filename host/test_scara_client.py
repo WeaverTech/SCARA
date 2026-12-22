@@ -10,7 +10,7 @@ class FakeSerial:
     timeout = 0.05
 
     def __init__(self, *_args, **_kwargs):
-        self.rx = ["READY SCARA-FW 2.4"]
+        self.rx = ["READY SCARA-FW 2.5"]
         self.script = {}
 
     def write(self, data):

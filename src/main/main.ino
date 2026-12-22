@@ -1,11 +1,11 @@
-#include <AccelStepper.h>
 #include <Servo.h>
 #include <math.h>
 
 #include "config.h"
+#include "motion.h"
 
 // ============================================================================
-//  SCARA robot firmware - Arduino Mega 2560 + 4x TB6600 + AccelStepper.
+//  SCARA robot firmware - Arduino Mega 2560 + 4x TB6600. Kroki: motion.h.
 // ----------------------------------------------------------------------------
 //  Osie:
 //    J1   - bark   (cykloidalna 20:1), krancowka na pinie 2 (INT)
@@ -20,7 +20,7 @@
 //
 //  Komendy:
 //    PING                        -> OK PONG
-//    VERSION                     -> OK <FW_VERSION>   GRIPPER=<0|1> (config.h, obecnie SCARA-FW 2.4;
+//    VERSION                     -> OK <FW_VERSION>   GRIPPER=<0|1> (config.h, obecnie SCARA-FW 2.5;
 //                                GRIPPER=1: limity i bazowanie dla chwytaka)
 //    STATUS                      -> OK STATE=<IDLE|MOVING|HOMING> HOMED=<0|1>
 //                                      X=.. Y=.. Z=.. J1=.. J2=.. TOOL=..
@@ -65,10 +65,15 @@
 //  Ruch, ktory by w nia wszedl, jest odrzucany w calosci, nigdy przycinany.
 // ============================================================================
 
-AccelStepper axisJ1(AccelStepper::DRIVER, PIN_J1_STEP, PIN_J1_DIR);
-AccelStepper axisJ2(AccelStepper::DRIVER, PIN_J2_STEP, PIN_J2_DIR);
-AccelStepper axisZ(AccelStepper::DRIVER, PIN_Z_STEP, PIN_Z_DIR);
-AccelStepper axisTool(AccelStepper::DRIVER, PIN_TOOL_STEP, PIN_TOOL_DIR);
+Axis axisJ1(PIN_J1_STEP, PIN_J1_DIR, PIN_J1_ENABLE);
+Axis axisJ2(PIN_J2_STEP, PIN_J2_DIR, PIN_J2_ENABLE);
+Axis axisZ(PIN_Z_STEP, PIN_Z_DIR, PIN_Z_ENABLE);
+Axis axisTool(PIN_TOOL_STEP, PIN_TOOL_DIR, PIN_TOOL_ENABLE);
+Motion motion(axisJ1, axisJ2, axisZ, axisTool);
+
+#ifdef ARDUINO_ARCH_AVR
+ISR(TIMER1_COMPB_vect) { motion.onTimer(); }
+#endif
 
 Servo gripperServo;
 float jawSpreadMm = JAW_MAX_SPREAD_MM;
@@ -123,72 +128,54 @@ void isrLimitZ() {
 // ------------------------------------------------------------- helpers
 bool allHomed() { return homedJ1 && homedZ && (homedJ2 || !ELBOW_PRESENT); }
 
-float scaledSpeed(float base) { return base * (float)speedPercent / 100.0f; }
-
-// Skalowanie predkosci wszystkich osi wg globalnego procentu.
-void applySpeedScale() {
-  axisJ1.setMaxSpeed(scaledSpeed(J1_MAX_SPEED));
-  axisJ2.setMaxSpeed(scaledSpeed(J2_MAX_SPEED));
-  axisZ.setMaxSpeed(scaledSpeed(Z_MAX_SPEED));
-  axisTool.setMaxSpeed(scaledSpeed(TOOL_MAX_SPEED));
-}
-
-// Pelne przyspieszenia osi. Ruch skoordynowany je zmniejsza, wiec trzeba je
-// przywrocic przed homingiem, ktory rusza kazda os osobno.
-void restoreAxisLimits() {
-  axisJ1.setAcceleration(J1_ACCEL);
-  axisJ2.setAcceleration(J2_ACCEL);
-  axisZ.setAcceleration(Z_ACCEL);
-  axisTool.setAcceleration(TOOL_ACCEL);
-  applySpeedScale();
-}
-
-// Ruch wszystkich osi do celow [kroki], tak zeby ruszyly i skonczyly razem.
-// Kazda os dostaje predkosc i przyspieszenie proporcjonalne do swojej drogi, wiec
-// wszystkie maja ten sam profil w czasie, a trasa w katach jest odcinkiem prostej.
-// Tempo wyznacza os, ktora przy swoich limitach potrzebuje najwiecej czasu.
+// Ruch wszystkich osi do celow [kroki]: ruszaja i koncza razem, a trasa w katach
+// jest odcinkiem prostej.
 void startCoordinatedMove(long j1, long j2, long z, long tool) {
-  AccelStepper* axes[] = {&axisJ1, &axisJ2, &axisZ, &axisTool};
   const long targets[] = {j1, j2, z, tool};
   const float speeds[] = {J1_MAX_SPEED, J2_MAX_SPEED, Z_MAX_SPEED, TOOL_MAX_SPEED};
   const float accels[] = {J1_ACCEL, J2_ACCEL, Z_ACCEL, TOOL_ACCEL};
-  float speed = 1e9f, accel = 1e9f;  // [czesc drogi / s], [czesc drogi / s^2]
-  for (uint8_t i = 0; i < 4; ++i) {
-    const float steps = labs(targets[i] - axes[i]->currentPosition());
-    if (steps == 0.0f) continue;
-    speed = min(speed, scaledSpeed(speeds[i]) / steps);
-    accel = min(accel, accels[i] / steps);
-  }
-  for (uint8_t i = 0; i < 4; ++i) {
-    const float steps = labs(targets[i] - axes[i]->currentPosition());
-    if (steps == 0.0f) continue;
-    axes[i]->setMaxSpeed(speed * steps);
-    axes[i]->setAcceleration(accel * steps);
-    axes[i]->moveTo(targets[i]);
-  }
+  motion.start(targets, speeds, accels, speedPercent);
+}
+
+void moveAxisTo(Axis& axis, long target) {
+  startCoordinatedMove(&axis == &axisJ1 ? target : axisJ1.position(),
+                       &axis == &axisJ2 ? target : axisJ2.position(),
+                       &axis == &axisZ ? target : axisZ.position(),
+                       &axis == &axisTool ? target : axisTool.position());
+}
+
+// Ruch na polecenie: po zakonczeniu loop() wysle DONE.
+void beginMotion() {
   state = State::MOVING;
   motionDoneReported = false;
 }
 
-void startAxisMove(AccelStepper& axis, long target) {
-  startCoordinatedMove(&axis == &axisJ1 ? target : axisJ1.currentPosition(),
-                       &axis == &axisJ2 ? target : axisJ2.currentPosition(),
-                       &axis == &axisZ ? target : axisZ.currentPosition(),
-                       &axis == &axisTool ? target : axisTool.currentPosition());
+void startAxisMove(Axis& axis, long target) {
+  moveAxisTo(axis, target);
+  beginMotion();
+}
+
+// Homing: jedna os o delta krokow z podana predkoscia, niezaleznie od SPEED.
+void moveAxisBy(Axis& axis, long delta, float speed) {
+  long targets[] = {axisJ1.position(), axisJ2.position(), axisZ.position(),
+                    axisTool.position()};
+  const float speeds[] = {speed, speed, speed, speed};
+  const float accels[] = {J1_ACCEL, J2_ACCEL, Z_ACCEL, TOOL_ACCEL};
+  const Axis* axes[] = {&axisJ1, &axisJ2, &axisZ, &axisTool};
+  for (uint8_t i = 0; i < 4; ++i) {
+    if (axes[i] == &axis) targets[i] += delta;
+  }
+  motion.start(targets, speeds, accels, 100);
 }
 
 bool limitPressed(uint8_t pin) { return digitalRead(pin) == LIMIT_ACTIVE_STATE; }
 
-float j1Degrees() { return axisJ1.currentPosition() / STEPS_PER_DEG_J1; }
-float j2Degrees() { return axisJ2.currentPosition() / STEPS_PER_DEG_J2; }
-float zMillimeters() { return axisZ.currentPosition() / STEPS_PER_MM_Z; }
-float toolDegrees() { return axisTool.currentPosition() / STEPS_PER_DEG_TOOL; }
+float j1Degrees() { return axisJ1.position() / STEPS_PER_DEG_J1; }
+float j2Degrees() { return axisJ2.position() / STEPS_PER_DEG_J2; }
+float zMillimeters() { return axisZ.position() / STEPS_PER_MM_Z; }
+float toolDegrees() { return axisTool.position() / STEPS_PER_DEG_TOOL; }
 
-bool anyAxisMoving() {
-  return axisJ1.distanceToGo() != 0 || axisZ.distanceToGo() != 0 ||
-         axisTool.distanceToGo() != 0 ||
-         (ELBOW_PRESENT && axisJ2.distanceToGo() != 0);
-}
+bool anyAxisMoving() { return motion.moving(); }
 
 void sendOk() { Serial.println(F("OK")); }
 
@@ -335,8 +322,8 @@ bool rejectCableTwist(long targetSteps) {
 // Zmienia wspolrzedna J3, ale pamieta skret przewodu.
 void setToolPosition(float deg) {
   const long steps = lroundf(deg * STEPS_PER_DEG_TOOL);
-  toolCableOffset += axisTool.currentPosition() - steps;
-  axisTool.setCurrentPosition(steps);
+  toolCableOffset += axisTool.position() - steps;
+  axisTool.setPosition(steps);
 }
 
 void sendCollisionErr() {
@@ -346,38 +333,30 @@ void sendCollisionErr() {
 
 // --------------------------------------------------------------- ruch
 void enableAll() {
-  axisJ1.enableOutputs();
-  axisZ.enableOutputs();
-  axisTool.enableOutputs();
-  if (ELBOW_PRESENT) axisJ2.enableOutputs();
+  axisJ1.enable(true);
+  axisZ.enable(true);
+  axisTool.enable(true);
+  if (ELBOW_PRESENT) axisJ2.enable(true);
   driversEnabled = true;
 }
 
 void disableArm() {
-  axisJ1.disableOutputs();
-  axisJ2.disableOutputs();
-  axisTool.disableOutputs();
+  axisJ1.enable(false);
+  axisJ2.enable(false);
+  axisTool.enable(false);
   driversEnabled = false;
 }
 
 void disableAll() {
   disableArm();
-  axisZ.disableOutputs();
+  axisZ.enable(false);
 }
 
-void stopAllRamped() {
-  axisJ1.stop();
-  axisJ2.stop();
-  axisZ.stop();
-  axisTool.stop();
-}
+void stopAllRamped() { motion.stop(); }
 
 void emergencyStop() {
   // Zerujemy zadane cele w miejscu - bez rampy.
-  axisJ1.setCurrentPosition(axisJ1.currentPosition());
-  axisJ2.setCurrentPosition(axisJ2.currentPosition());
-  axisZ.setCurrentPosition(axisZ.currentPosition());
-  axisTool.setCurrentPosition(axisTool.currentPosition());
+  motion.halt();
   // Z zostaje zalaczone: sruba T8x8 nie jest samohamowna i ramie by opadlo.
   disableArm();
   homedJ1 = homedJ2 = homedZ = false;
@@ -385,12 +364,6 @@ void emergencyStop() {
   motionDoneReported = true;
 }
 
-void runAllAxes() {
-  axisJ1.run();
-  axisZ.run();
-  axisTool.run();
-  if (ELBOW_PRESENT) axisJ2.run();
-}
 
 // ------------------------------------------------------------- homing
 // Odbiera znaki z portu az do konca linii. true = kompletna linia w lineBuffer.
@@ -433,75 +406,67 @@ void pollHomingSerial() {
   }
 }
 
-// Wolane przed kazdym krokiem homingu. true = przerwano i os juz stoi.
-bool homingAborted(AccelStepper& axis) {
+// Wolane stale w trakcie homingu. true = przerwano i os juz stoi.
+bool homingAborted() {
   pollHomingSerial();
   if (homingAbort == Abort::NONE) return false;
-  if (homingAbort == Abort::STOP) {
-    axis.stop();
-    while (axis.distanceToGo() != 0) {
-      axis.run();
-      pollHomingSerial();  // ESTOP w trakcie hamowania zeruje distanceToGo
-    }
-  }
+  motion.stop();
+  while (motion.moving()) pollHomingSerial();  // ESTOP zatrzymuje od razu
   return true;
 }
 
-bool runToTarget(AccelStepper& axis) {
-  while (axis.distanceToGo() != 0) {
-    if (homingAborted(axis)) return false;
-    axis.run();
+bool waitForStop() {
+  while (motion.moving()) {
+    if (homingAborted()) return false;
   }
   return true;
 }
 
 // Jedzie, az krancowka osiagnie zadany stan. false = koniec drogi albo przerwanie.
-bool runUntilLimit(AccelStepper& axis, uint8_t limitPin, bool pressed) {
+bool runUntilLimit(uint8_t limitPin, bool pressed) {
   while (limitPressed(limitPin) != pressed) {
-    if (axis.distanceToGo() == 0 || homingAborted(axis)) return false;
-    axis.run();
+    if (!motion.moving() || homingAborted()) return false;
   }
   return true;
 }
 
 // Sekwencja: szybki najazd -> odjazd -> wolny najazd (latch) -> zero osi.
-bool homeAxisSequence(AccelStepper& axis, uint8_t limitPin, int8_t dir,
-                      long homeSteps, long travelSteps, long backoffSteps,
-                      float seekSpeed, float latchSpeed, float restoreSpeed) {
+bool homeAxisSequence(Axis& axis, uint8_t limitPin, int8_t dir, long homeSteps,
+                      long travelSteps, long backoffSteps, float seekSpeed,
+                      float latchSpeed) {
   // Faza 1: szybki najazd na krancowke.
-  axis.setMaxSpeed(seekSpeed);
-  axis.move((long)dir * travelSteps);
-  if (!runUntilLimit(axis, limitPin, true)) return false;
-  axis.stop();
-  if (!runToTarget(axis)) return false;
+  moveAxisBy(axis, (long)dir * travelSteps, seekSpeed);
+  if (!runUntilLimit(limitPin, true)) return false;
+  motion.stop();
+  if (!waitForStop()) return false;
 
   // Faza 2: odjazd, az krancowka pusci, i jeszcze o backoffSteps. Os mogla stac
   // gleboko za punktem zadzialania; sam staly odjazd zostawialby ja wcisnieta
   // i faza 3 zlapalaby zla pozycje.
-  axis.move((long)(-dir) * (backoffSteps * 4L));
-  if (!runUntilLimit(axis, limitPin, false)) return false;
-  axis.move((long)(-dir) * backoffSteps);
-  if (!runToTarget(axis)) return false;
+  moveAxisBy(axis, (long)(-dir) * (backoffSteps * 4L), seekSpeed);
+  if (!runUntilLimit(limitPin, false)) return false;
+  motion.stop();
+  if (!waitForStop()) return false;
+  moveAxisBy(axis, (long)(-dir) * backoffSteps, seekSpeed);
+  if (!waitForStop()) return false;
 
   // Faza 3: wolny najazd - dokladny latch pozycji.
-  axis.setMaxSpeed(latchSpeed);
-  axis.move((long)dir * (backoffSteps * 4L));
-  if (!runUntilLimit(axis, limitPin, true)) return false;
-  axis.setCurrentPosition(homeSteps);
+  moveAxisBy(axis, (long)dir * (backoffSteps * 4L), latchSpeed);
+  if (!runUntilLimit(limitPin, true)) return false;
+  motion.halt();
+  axis.setPosition(homeSteps);
 
   // Odjazd na pozycje spoczynkowa tuz za krancowka.
-  axis.setMaxSpeed(restoreSpeed);
-  axis.move((long)(-dir) * backoffSteps);
-  return runToTarget(axis);
+  moveAxisTo(axis, homeSteps - (long)dir * backoffSteps);
+  return waitForStop();
 }
 
-bool homeAxisBlocking(AccelStepper& axis, uint8_t limitPin, int8_t dir,
-                      long homeSteps, long travelSteps, long backoffSteps,
-                      float seekSpeed, float latchSpeed, float restoreSpeed) {
+bool homeAxisBlocking(Axis& axis, uint8_t limitPin, int8_t dir, long homeSteps,
+                      long travelSteps, long backoffSteps, float seekSpeed,
+                      float latchSpeed) {
   limitMonitoringEnabled = false;  // ISR nie moze przerywac homingu
   const bool ok = homeAxisSequence(axis, limitPin, dir, homeSteps, travelSteps,
-                                   backoffSteps, seekSpeed, latchSpeed, restoreSpeed);
-  axis.setMaxSpeed(restoreSpeed);
+                                   backoffSteps, seekSpeed, latchSpeed);
   limitMonitoringEnabled = true;
   return ok;
 }
@@ -510,36 +475,34 @@ bool homeAxisBlocking(AccelStepper& axis, uint8_t limitPin, int8_t dir,
 // nizej niz gorna krawedz podstawy.
 bool raiseForTool() {
   if (!GRIPPER_MOUNTED || zMillimeters() >= TOOL_HOMING_Z_MM) return true;
-  axisZ.moveTo(lroundf(TOOL_HOMING_Z_MM * STEPS_PER_MM_Z));
-  return runToTarget(axisZ);
+  moveAxisTo(axisZ, lroundf(TOOL_HOMING_Z_MM * STEPS_PER_MM_Z));
+  return waitForStop();
 }
 
 bool homeZ() {
   homedZ = homeAxisBlocking(
       axisZ, LIMIT_PIN_Z, HOMING_DIR_Z, lroundf(Z_HOME_POS_MM * STEPS_PER_MM_Z),
-      HOMING_TRAVEL_Z, HOMING_BACKOFF_Z, HOMING_SEEK_SPEED, HOMING_LATCH_SPEED,
-      scaledSpeed(Z_MAX_SPEED));
+      HOMING_TRAVEL_Z, HOMING_BACKOFF_Z, HOMING_SEEK_SPEED, HOMING_LATCH_SPEED);
   return homedZ && raiseForTool();
 }
 
 // Lokiec na 0 (ramie wyprostowane) - z dala od wozka przy kazdym kacie J1.
 bool moveJ2ToZero() {
   if (!ELBOW_PRESENT) return true;
-  axisJ2.moveTo(lroundf(J2_AFTER_HOMING_DEG * STEPS_PER_DEG_J2));
-  return runToTarget(axisJ2);
+  moveAxisTo(axisJ2, lroundf(J2_AFTER_HOMING_DEG * STEPS_PER_DEG_J2));
+  return waitForStop();
 }
 
 bool homeJ1() {
   homedJ1 = homeAxisBlocking(
       axisJ1, LIMIT_PIN_J1, HOMING_DIR_J1,
       lroundf(J1_HOME_POS_DEG * STEPS_PER_DEG_J1), HOMING_TRAVEL_J1,
-      HOMING_BACKOFF_J1, HOMING_SEEK_SPEED, HOMING_LATCH_SPEED,
-      scaledSpeed(J1_MAX_SPEED));
+      HOMING_BACKOFF_J1, HOMING_SEEK_SPEED, HOMING_LATCH_SPEED);
   // Po nieudanym najezdzie bark moze stac przy krancowce, czyli tam, gdzie
   // kolejny najazd J2 uderzylby w wozek. Bez wiarygodnego licznika zakladamy
   // najgorszy przypadek: HOME odmowi, dopoki operator nie odjedzie JOGR J1.
   if (!homedJ1 && !(j1Referenced && homingAbort != Abort::NONE)) {
-    axisJ1.setCurrentPosition(lroundf(J1_HOME_POS_DEG * STEPS_PER_DEG_J1));
+    axisJ1.setPosition(lroundf(J1_HOME_POS_DEG * STEPS_PER_DEG_J1));
   }
   j1Referenced = true;
   return homedJ1;
@@ -548,14 +511,13 @@ bool homeJ1() {
 bool homeJ2() {
   if (!ELBOW_PRESENT) {
     homedJ2 = true;
-    axisJ2.setCurrentPosition(0);
+    axisJ2.setPosition(0);
     return true;
   }
   homedJ2 = homeAxisBlocking(
       axisJ2, LIMIT_PIN_J2, HOMING_DIR_J2,
       lroundf(J2_HOME_POS_DEG * STEPS_PER_DEG_J2), HOMING_TRAVEL_J2,
-      HOMING_BACKOFF_J2, HOMING_SEEK_SPEED_J2, HOMING_LATCH_SPEED_J2,
-      scaledSpeed(J2_MAX_SPEED));
+      HOMING_BACKOFF_J2, HOMING_SEEK_SPEED_J2, HOMING_LATCH_SPEED_J2);
   return homedJ2 && moveJ2ToZero();
 }
 
@@ -572,8 +534,8 @@ bool shoulderClearForJ2Homing() {
 bool prepareShoulderForJ2Homing() {
   if (shoulderClearForJ2Homing()) return true;
   if (!homedJ1 || !homedJ2) return false;  // pozycja niepewna - nie ruszamy sami
-  axisJ1.moveTo(0);
-  return runToTarget(axisJ1);
+  moveAxisTo(axisJ1, 0);
+  return waitForStop();
 }
 
 // ---------------------------------------------------------- komendy
@@ -699,14 +661,8 @@ void commandSpeed(const char* args) {
     sendErr(F("BAD_CMD"), F("uzycie: SPEED <10-100>"));
     return;
   }
-  // W trakcie ruchu wszystkie osie zmieniaja tempo tak samo, zeby dalej skonczyly
-  // razem. Kolejny ruch i tak liczy predkosci od nowa.
-  const float ratio = (float)pct / speedPercent;
   speedPercent = (uint8_t)pct;
-  axisJ1.setMaxSpeed(axisJ1.maxSpeed() * ratio);
-  axisJ2.setMaxSpeed(axisJ2.maxSpeed() * ratio);
-  axisZ.setMaxSpeed(axisZ.maxSpeed() * ratio);
-  axisTool.setMaxSpeed(axisTool.maxSpeed() * ratio);
+  motion.setSpeedPercent(speedPercent);  // dziala takze w trakcie ruchu
   sendOk();
 }
 
@@ -785,7 +741,6 @@ void commandHome(const char* args) {
     enableAll();
     delay(DRIVER_ENABLE_DELAY_MS);
   }
-  restoreAxisLimits();
   homingAbort = Abort::NONE;
   deferredCount = 0;
   state = State::HOMING;
@@ -872,9 +827,10 @@ void commandMove(const char* args) {
 
   startCoordinatedMove(
       lroundf(j1 * STEPS_PER_DEG_J1),
-      ELBOW_PRESENT ? lroundf(j2 * STEPS_PER_DEG_J2) : axisJ2.currentPosition(),
-      hasZ ? lroundf(z * STEPS_PER_MM_Z) : axisZ.currentPosition(),
-      hasTool ? lroundf(tool * STEPS_PER_DEG_TOOL) : axisTool.currentPosition());
+      ELBOW_PRESENT ? lroundf(j2 * STEPS_PER_DEG_J2) : axisJ2.position(),
+      hasZ ? lroundf(z * STEPS_PER_MM_Z) : axisZ.position(),
+      hasTool ? lroundf(tool * STEPS_PER_DEG_TOOL) : axisTool.position());
+  beginMotion();
   Serial.print(F("OK J1="));
   Serial.print(j1, 3);
   Serial.print(F(" J2="));
@@ -951,7 +907,7 @@ void commandJogRelative(const char* args) {
     return;
   }
 
-  AccelStepper* axis = nullptr;
+  Axis* axis = nullptr;
   float stepsPerUnit = 0.0f;
   bool axisHomed = false;
   float minLimit = 0.0f, maxLimit = 0.0f;
@@ -977,7 +933,7 @@ void commandJogRelative(const char* args) {
     return;
   }
 
-  const long targetSteps = axis->currentPosition() + lroundf(delta * stepsPerUnit);
+  const long targetSteps = axis->position() + lroundf(delta * stepsPerUnit);
   if (axisHomed) {
     const float targetUnits = targetSteps / stepsPerUnit;
     // Zjazd z krancowki w strone zakresu jest dozwolony (po SETHOME os stoi
@@ -1017,9 +973,9 @@ void commandSetHome(const char* args) {
     return;
   }
   if (parsed == 0) {
-    axisJ1.setCurrentPosition(lroundf(J1_HOME_POS_DEG * STEPS_PER_DEG_J1));
-    axisJ2.setCurrentPosition(lroundf(J2_SETHOME_ALL_DEG * STEPS_PER_DEG_J2));
-    axisZ.setCurrentPosition(lroundf(Z_HOME_POS_MM * STEPS_PER_MM_Z));
+    axisJ1.setPosition(lroundf(J1_HOME_POS_DEG * STEPS_PER_DEG_J1));
+    axisJ2.setPosition(lroundf(J2_SETHOME_ALL_DEG * STEPS_PER_DEG_J2));
+    axisZ.setPosition(lroundf(Z_HOME_POS_MM * STEPS_PER_MM_Z));
     setToolPosition(0.0f);
     homedJ1 = homedZ = j1Referenced = true;
     homedJ2 = true;
@@ -1029,15 +985,15 @@ void commandSetHome(const char* args) {
 
   if (strcmp(axisName, "J1") == 0) {
     const float pos = isnan(value) ? J1_HOME_POS_DEG : value;
-    axisJ1.setCurrentPosition(lroundf(pos * STEPS_PER_DEG_J1));
+    axisJ1.setPosition(lroundf(pos * STEPS_PER_DEG_J1));
     homedJ1 = j1Referenced = true;
   } else if (strcmp(axisName, "J2") == 0) {
     const float pos = isnan(value) ? J2_HOME_POS_DEG : value;
-    axisJ2.setCurrentPosition(lroundf(pos * STEPS_PER_DEG_J2));
+    axisJ2.setPosition(lroundf(pos * STEPS_PER_DEG_J2));
     homedJ2 = true;
   } else if (strcmp(axisName, "Z") == 0) {
     const float pos = isnan(value) ? Z_HOME_POS_MM : value;
-    axisZ.setCurrentPosition(lroundf(pos * STEPS_PER_MM_Z));
+    axisZ.setPosition(lroundf(pos * STEPS_PER_MM_Z));
     homedZ = true;
   } else if (strcmp(axisName, "TOOL") == 0) {
     const float pos = isnan(value) ? 0.0f : value;
@@ -1185,16 +1141,6 @@ void checkLimitFlags() {
   }
 }
 
-void setupAxis(AccelStepper& axis, uint8_t enablePin, float maxSpeed, float accel,
-               bool dirInverted) {
-  axis.setEnablePin(enablePin);
-  // TB6600: ENA aktywny w stanie niskim.
-  axis.setPinsInverted(dirInverted, false, true);
-  axis.setMaxSpeed(maxSpeed);
-  axis.setAcceleration(accel);
-  axis.disableOutputs();
-}
-
 void setup() {
   Serial.begin(SERIAL_BAUD);
 
@@ -1209,11 +1155,11 @@ void setup() {
   attachInterrupt(digitalPinToInterrupt(LIMIT_PIN_Z), isrLimitZ,
                   LIMIT_ACTIVE_STATE == LOW ? FALLING : RISING);
 
-  setupAxis(axisJ1, PIN_J1_ENABLE, J1_MAX_SPEED, J1_ACCEL, false);
-  setupAxis(axisJ2, PIN_J2_ENABLE, J2_MAX_SPEED, J2_ACCEL,
-            J2_DIR_INVERTED != 0);  // TODO geometria P1
-  setupAxis(axisZ, PIN_Z_ENABLE, Z_MAX_SPEED, Z_ACCEL, false);
-  setupAxis(axisTool, PIN_TOOL_ENABLE, TOOL_MAX_SPEED, TOOL_ACCEL, false);
+  motion.begin();
+  axisJ1.begin(false);
+  axisJ2.begin(J2_DIR_INVERTED != 0);  // TODO geometria P1
+  axisZ.begin(false);
+  axisTool.begin(false);
 
   gripperServo.attach(GRIPPER_SERVO_PIN);
   setJawSpread(JAW_MAX_SPREAD_MM);
@@ -1227,7 +1173,6 @@ void setup() {
 
 void loop() {
   handleSerial();
-  runAllAxes();
   checkLimitFlags();
   pumpStatus();
 
