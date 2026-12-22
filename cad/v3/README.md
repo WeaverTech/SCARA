@@ -1,6 +1,6 @@
 # Siatki 3D robota (Fusion `SCARA_FRAME_V3` v14)
 
-Lekki model do wizualizacji i symulacji, podzielony na 5 części ruchomych. Razem ok. 55 tys. trójkątów. Nie służy do druku ani do wymiarowania; liczby są w [`config/geometria_robota.yaml`](../../config/geometria_robota.yaml).
+Lekki model do wizualizacji i symulacji, podzielony na 5 części ruchomych. Razem ok. 56 tys. trójkątów. Nie służy do druku ani do wymiarowania; liczby są w [`config/geometria_robota.yaml`](../../config/geometria_robota.yaml).
 
 ![Podgląd](podglad.png)
 
@@ -12,7 +12,7 @@ Lekki model do wizualizacji i symulacji, podzielony na 5 części ruchomych. Raz
 | `czlon2` | ramię J2–J3 z silnikiem J3 | oś J2 |
 | `j3` | koło wyjściowe J3 (miejsce na chwytak) | oś J3 |
 
-- `glb/` – do przeglądarki: kolory i normalne, 1–7 siatek na część.
+- `glb/` – do przeglądarki: kolory i normalne, 1–8 siatek na część.
 - `stl/` – do URDF, PyBullet i ROS: jedna siatka na część.
 - `model.json` – lista plików i gabaryty.
 
@@ -32,4 +32,4 @@ J1 i J2 są w konwencji firmware (dodatnio = przeciwnie do ruchu wskazówek zega
 
 ## Uproszczenia
 
-Części kupne (silniki, profile, łożyska, wałki) są odtworzone jako proste bryły o wymiarach z modelu. Pominięte są śruby, nakrętki i wnętrze przekładni J1.
+Części kupne (silniki, profile, łożyska, wałki) są odtworzone jako proste bryły o wymiarach z modelu. Wnętrze przekładni J1 zastępuje pełna bryła między płytami (część `wozek`) i walec wału wyjściowego (część `czlon1`, obraca się z ramieniem). Pominięte są śruby i nakrętki.

@@ -24,8 +24,8 @@
   "wozek": {
    "glb": "glb/wozek.glb",
    "stl": "stl/wozek.stl",
-   "trojkaty": 13044,
-   "siatek_glb": 7,
+   "trojkaty": 13600,
+   "siatek_glb": 8,
    "gabaryt_m": [
     [
      -0.181,
@@ -42,7 +42,7 @@
   "czlon1": {
    "glb": "glb/czlon1.glb",
    "stl": "stl/czlon1.stl",
-   "trojkaty": 9164,
+   "trojkaty": 9548,
    "siatek_glb": 6,
    "gabaryt_m": [
     [
