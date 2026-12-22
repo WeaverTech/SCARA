@@ -12,9 +12,9 @@
 #
 # Jednostki: mm, stopnie. Katy wg konwencji opisanej w sekcji "uklad".
 
-wersja: 3
+wersja: 4
 data: 2026-12-22
-model_fusion: {plik: SCARA_FRAME_V3, wersja: 18}
+model_fusion: {plik: SCARA_FRAME_V3, wersja: 24}
 stan: zaprojektowany, niezbudowany (ramie J1-J3 wydrukowane wczesniej; wozek Z v14 do druku)
 
 uklad:
@@ -215,7 +215,19 @@ narzedzie:                             # chwytak - obowiazuje PO ZAMONTOWANIU (j
       w podstawe juz przy J1 od -15 do -45 deg (kontakt ok. 107 deg). Trzeba najpierw
       podniesc Z na 0. Warunek |J1| <= 45 deg zostaje (odstep 18 mm przy -45).
 
+przewody:                              # model Fusion v24; siatek przewodow nie ma w cad/v3
+  opis: >
+    Os Z: prowadnik lancuchowy w ramie. Os J1: peszel O13 z wozka, z gory w os J1.
+    Osie J2 i J3: zyly przez srodek osi.
+  wplyw_na_limity: brak                # limity z sekcji narzedzie sprawdzone z przewodami i oslonami
+  sprawdzenie: >
+    Siatki: 828 ustawien wszystkich osi, nowe czesci >= 6 mm od ramy i dalszych zespolow.
+    Tylko w modelu, bez proby na robocie.
+  max_obrot_od_zera_deg: {J1: 107, J2: 117, J3: 180}   # przewody nie znosza obrotu ciaglego
+  luk_J1_nad_wozkiem: {szczyt_z_przy_Z0_mm: 353.0, odstep_do_plyty_gornej_przy_Z162_mm: 8.5}
+
 do_zmiany_w_firmware:                  # lista dla agenta piszacego software
+  - "WERSJA 4: J3 nie moze przekroczyc +-180 deg od zera (przewod serwa w osi), takze po zerowaniu J3 recznie"
   - "WERSJA 3: stala/opcja 'narzedzie zamontowane'; gdy wlaczona, limity, strefa nad podstawa i bazowanie z sekcji narzedzie"
   - "WERSJA 3: sterowanie rozstawem szczek w mm (narzedzie.serwo) zamiast dwoch stalych katow"
   - "WERSJA 3: E-STOP i LIMIT_HIT nie odlaczaja osi Z (P8)"
