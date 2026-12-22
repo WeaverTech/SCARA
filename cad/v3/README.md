@@ -1,6 +1,6 @@
-# Siatki 3D robota (Fusion `SCARA_FRAME_V3` v14)
+# Siatki 3D robota (Fusion `SCARA_FRAME_V3` v18)
 
-Lekki model do wizualizacji i symulacji, podzielony na 5 części ruchomych. Razem ok. 56 tys. trójkątów. Nie służy do druku ani do wymiarowania; liczby są w [`config/geometria_robota.yaml`](../../config/geometria_robota.yaml).
+Lekki model do wizualizacji i symulacji, podzielony na 5 części ruchomych. Razem ok. 58 tys. trójkątów (plus 4,5 tys. chwytak). Nie służy do druku ani do wymiarowania; liczby są w [`config/geometria_robota.yaml`](../../config/geometria_robota.yaml).
 
 ![Podgląd](podglad.png)
 
@@ -29,6 +29,22 @@ j3     = czlon2 · T(L2, 0, 0) · Rz(J3)
 ```
 
 J1 i J2 są w konwencji firmware (dodatnio = przeciwnie do ruchu wskazówek zegara, patrząc z góry). Z jest w metrach względem pozycji 0 modelu, zakres −0,104…0,162. L1 = 0,13993, L2 = 0,14.
+
+## Chwytak (osobne części, sekcja `narzedzie` w `model.json`)
+
+| Część | Ruch |
+| --- | --- |
+| `chwytak_korpus` | sztywno z `j3` |
+| `chwytak_szczeka_a` | przesuw o +X |
+| `chwytak_szczeka_b` | przesuw o −X |
+
+Początek układu to środek kołnierza J3, palce w stronę −Z. Szczęki w plikach są w pozycji zamkniętej (X = 0), rozstaw to 2·X, X od 0 do 0,020 m.
+
+```
+korpus    = j3 · T(0, 0, 0.20735) · Rz(90°)
+szczeka_a = korpus · T(+X, 0, 0)
+szczeka_b = korpus · T(−X, 0, 0)
+```
 
 ## Uproszczenia
 
