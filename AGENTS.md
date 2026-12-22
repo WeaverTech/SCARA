@@ -48,6 +48,8 @@ Kinematyka w milimetrach jest zdublowana: `sim/kinematics.py` (metry) i `webapp/
 
 ## Jak sprawdzić, że nic się nie rozsypało
 
+`pip install -r webapp/requirements.txt numpy pytest httpx2` (`httpx2` wymaga klient testowy FastAPI).
+
 ```bash
 cd webapp && python3 -m pytest tests/ -q
 cd sim    && python3 -m pytest -q
