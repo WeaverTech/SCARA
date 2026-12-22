@@ -123,6 +123,9 @@
 #define HOMING_SEEK_SPEED_J2 (6.4f * STEPS_PER_DEG_J2)
 #define HOMING_LATCH_SPEED_J2 (1.2f * STEPS_PER_DEG_J2)
 
+// Czas na zadzialanie sterownikow po ponownym zalaczeniu (HOME po ESTOP).
+#define DRIVER_ENABLE_DELAY_MS 200
+
 // --- DYNAMIKA RUCHU (kroki/s, kroki/s^2) ---
 #define J1_MAX_SPEED 4000.0f
 #define J1_ACCEL 2000.0f

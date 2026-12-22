@@ -53,6 +53,7 @@ cd webapp && python3 -m pytest tests/ -q
 cd sim    && python3 -m pytest -q
 cd cad/v2 && python3 -m pytest -q test_stiffness.py
 cd ros2/scara_ros && python3 -m pytest -q test/test_protocol.py   # bez ROS
+cd host && python3 -m pytest -q
 python3 -m pytest -q tests/firmware   # z katalogu głównego, wymaga g++
 ```
 

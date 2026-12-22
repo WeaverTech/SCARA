@@ -146,4 +146,8 @@ pobrac >0.5 A i zresetuje plytke. Katy otwarcia/zamkniecia: `GRIPPER_OPEN_DEG`
 - [ ] DIP: 3200 imp/obr i prad <= znamionowego silnika (x4).
 - [ ] Nigdy nie rozlaczaj przewodow silnika przy wlaczonym 24 V
       (grozi uszkodzeniem sterownika).
-- [ ] Pierwsze ruchy: mala predkosc, reka na E-STOP w GUI.
+- [ ] Fizyczny wylacznik 24 V w zasiegu reki. E-STOP w GUI go nie zastepuje
+      (nie zadziala przy zawieszonym USB, komputerze albo Arduino).
+- [ ] Pierwsze ruchy: mala predkosc, reka na wylaczniku 24 V.
+- [ ] Podeprzyj ramie przed proba E-STOP: po odlaczeniu sterownikow os Z moze
+      opasc (`pytania_geometria.md`, P8).

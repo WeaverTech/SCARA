@@ -290,9 +290,13 @@ def test_grid_never_collides(firmware):
 def test_simulator_agrees_with_firmware(firmware):
     """Ten sam scenariusz: firmware i SimulatedTransport daja te same kody."""
     cmds = ["HOME J1", "HOME", "JOG J2 -95", "JOG J1 0", "JOG J2 -95", "JOG J1 -86",
-            "JOG J2 0", "JOG J1 -100", "HOME J2", "ESTOP", "SETHOME", "JOG J1 100",
+            "JOG J2 0", "JOG J1 -100", "HOME J2", "ESTOP", "SETHOME", "JOGR J1 1",
+            "ENABLE", "SETHOME", "JOG J1 100",
             "JOG J2 91", "JOG J2 90", "JOGR J2 1", "JOG Z -104.5", "JOG J1 0",
-            "MOVE X150 Y50 E1", "MOVE X-100 Y0", "HOME J1", "ESTOP", "HOME", "HOME Z"]
+            "MOVE X150 Y50 E1", "MOVE X-100 Y0", "HOME J1", "ESTOP", "HOME", "HOME Z",
+            "ENABLE", "SETHOME J1 ABC", "SETHOME J1 0", "JOG J1 NAN", "MOVE X150 YNAN",
+            "MOVE X150 Y50 ZABC", "JOGR J1 5X", "IK X1A Y5", "MOVE X150 Y50 TINF",
+            "HOME", "SETHOME", "HOME Z", "DISABLE", "JOGR Z 1", "?" + "X" * 100]
     sim = transport.SimulatedTransport()
     for axis in (sim.j1, sim.j2, sim.z, sim.tool):
         axis.base_rate *= 1000
@@ -312,3 +316,88 @@ def test_geometry_sign_of_j2():
     """Model: J2 dodatnie zgodnie z zegarem -> w firmware znak odwrotny."""
     assert GEOMETRY.j2_home == -115.0
     assert GEOMETRY.j2_min < 0 < GEOMETRY.j2_max
+
+
+# ------------------------------------------------------- STOP / E-STOP
+def all_replies(out):
+    return [x for x in out.splitlines() if x.startswith(("OK", "ERR"))]
+
+
+@pytest.mark.parametrize("trigger, axis", [("@Z=-50", 2), ("@J2=-60", 1), ("@J1=-60", 0)])
+@pytest.mark.parametrize("stop", ["STOP", "ESTOP"])
+def test_stop_interrupts_homing(firmware, trigger, axis, stop):
+    out = run(firmware, ["HOME", f"{trigger} {stop}", "STATUS"])
+    r = all_replies(out)
+    assert r[0].startswith("ERR HOMING_FAIL przerwane")
+    assert r[1] == "OK"                      # odpowiedz na STOP po odpowiedzi na HOME
+    assert "STATE=IDLE HOMED=0" in r[2]
+    sent = re.search(r"#SENT .* J1=(\S+) J2=(\S+) Z=(\S+)", out)
+    assert positions(out)[0][axis] == pytest.approx(float(sent[axis + 1]), abs=0.1)
+
+
+def test_other_commands_during_homing_are_busy(firmware):
+    out = run(firmware, ["HOME", "@Z=-20 STATUS", "@Z=-30 JOGR J1 5", "@Z=-40 estop", "PING"])
+    r = all_replies(out)
+    assert r[0].startswith("ERR HOMING_FAIL")
+    assert [x[:8] for x in r[1:]] == ["ERR BUSY", "ERR BUSY", "OK", "OK PONG"]
+
+
+def test_home_single_axis_survives_serial_traffic(firmware):
+    """Komenda odebrana w trakcie HOME nadpisuje bufor linii - HOME ma dokonczyc."""
+    out = run(firmware, ["HOME Z", "@Z=-50 STATUS"])
+    assert all_replies(out)[0] == "OK"
+    assert "#MOVE J" not in out
+
+
+def test_home_after_estop_enables_drivers(firmware):
+    out = run(firmware, ["HOME", "JOG J1 0", "ESTOP", "HOME"])
+    assert replies(out)[3] == "OK"
+    assert "#LOST_STEPS" not in out and "#COLLISION" not in out
+
+
+def test_no_motion_with_disabled_drivers(firmware):
+    out = run(firmware, ["ESTOP", "JOGR J1 5", "SETHOME", "ENABLE", "JOGR J1 5"])
+    r = replies(out)
+    assert r[1].startswith("ERR AXIS_DISABLED") and r[2].startswith("ERR AXIS_DISABLED")
+    assert r[4] == "OK"
+    assert "#LOST_STEPS" not in out
+
+
+@pytest.mark.parametrize("stop", ["STOP", "ESTOP"])
+def test_home_refused_after_interrupted_j1_homing(firmware, stop):
+    """Bark zatrzymany w drodze do krancowki: kolejny HOME nie moze ruszyc J2."""
+    out = run(firmware, ["HOME", f"@J1=-95 {stop}", "HOME", "ENABLE", "JOGR J1 50", "HOME"])
+    assert "#COLLISION" not in out
+    r = all_replies(out)
+    assert r[2].startswith("ERR HOMING_FAIL J1 zbyt skrecone")
+    assert r[-1] == "OK"
+
+
+def test_homing_from_behind_switch(firmware):
+    """Start gleboko za krancowka nie moze przesunac zera osi."""
+    out = run(firmware, ["HOME", "STATUS"], start=(0, 0, -108.8))
+    z_reported = float(re.search(r" Z=(\S+)", replies(out)[1])[1])
+    assert z_reported == pytest.approx(positions(out)[1][2], abs=0.02)
+
+
+def test_stop_during_move(firmware):
+    out = run(firmware, ["HOME", "JOG J1 0", "JOG J1 90", "@J1=30 STOP", "STATUS"])
+    assert positions(out)[2][0] == pytest.approx(30, abs=0.5)
+    assert out.count("DONE") == 2
+    assert "HOMED=1" in all_replies(out)[-1]
+
+
+def test_estop_during_move(firmware):
+    out = run(firmware, ["HOME", "JOG J1 0", "JOG J1 90", "@J1=30 ESTOP", "STATUS"])
+    assert positions(out)[2][0] == pytest.approx(30, abs=0.5)
+    assert out.count("DONE") == 1            # po ESTOP nie ma DONE
+    assert "HOMED=0" in all_replies(out)[-1]
+
+
+@pytest.mark.parametrize("cmd", ["MOVE X150 YNAN", "MOVE X150 Y50 ZABC", "JOG J1 NAN",
+                                 "JOG J1 5ABC", "SETHOME J1 ABC", "JOGR J1 INF",
+                                 "MOVE X150 Y50 " + " " * 90 + "Z1"])
+def test_bad_numbers_rejected(firmware, cmd):
+    out = run(firmware, ["SETHOME", cmd])
+    assert replies(out)[1].startswith("ERR BAD_CMD")
+    assert positions(out)[1] == positions(out)[0]

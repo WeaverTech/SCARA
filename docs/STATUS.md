@@ -41,6 +41,8 @@ Kąty w konwencji firmware: J1 i J2 dodatnie przeciwnie do ruchu wskazówek zega
 
 Ruch, który wszedłby w strefę kolizji, jest odrzucany w całości z `ERR EXCLUSION_ZONE`. Osie nie są zsynchronizowane, więc firmware sprawdza najgorszą kombinację kątów między startem a celem. Część bezpiecznych ruchów trzeba przez to rozbić na dwa, np. po homingu (J1 = −102°) najpierw odjechać barkiem.
 
+`STOP` i `ESTOP` działają w trakcie ruchu, programu, ruchu liniowego i homingu (sprawdzone na symulatorze i na `main.ino` uruchomionym na PC, nie na robocie). To zatrzymanie programowe: nie działa, gdy zawiesi się komputer, USB albo Arduino, więc nie zastępuje wyłącznika zasilania 24 V.
+
 **Przed pierwszym `HOME` po włączeniu zasilania** ustaw bark tak, żeby |J1| < 60°. Firmware nie zna wtedy kąta J1, a J2 jadące do krańcówki uderzyłoby w wózek (P7).
 
 Punkty i programy zapisane w panelu przed tą zmianą mają starą skalę Z i stare limity. Naucz je od nowa.

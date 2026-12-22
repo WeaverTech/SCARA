@@ -14,9 +14,10 @@ from __future__ import annotations
 
 import math
 import time
+from collections import deque
 from dataclasses import dataclass
 from threading import Lock
-from typing import Dict, Optional, Protocol
+from typing import Callable, Deque, Dict, Optional, Protocol
 
 # Nazwy stawow z sim/scara.urdf, w kolejnosci publikowania w JointState.
 JOINT_NAMES = ("z_lift", "shoulder", "elbow", "tool")
@@ -107,36 +108,87 @@ def format_move(x_mm: float, y_mm: float, z_mm: Optional[float] = None,
     return cmd + f" E{1 if elbow_up else 0}"
 
 
+class _Ticket:
+    """Wyslana komenda; odpowiedzi przychodza w kolejnosci wyslania."""
+
+    def __init__(self) -> None:
+        self.line: Optional[str] = None
+        self.abandoned = False
+
+
 class LineClient:
     """Wysyla komendy i zbiera odpowiedzi OK/ERR, pomijajac DONE i READY.
 
-    Jeden lock na caly transport: komenda i jej odpowiedz nie przeplataja sie
-    z zapytaniami STATUS z timera.
+    Zwykle komendy ida po kolei (_lock). STOP i ESTOP uzywaja urgent(), ktore
+    pisze na port od razu, takze gdy inny watek czeka na odpowiedz na HOME.
+    Linie czyta ten watek, ktory akurat czeka, i rozdziela je wedlug kolejnosci.
     """
 
-    def __init__(self, transport: Transport, timeout: float = 2.0) -> None:
+    def __init__(self, transport: Transport, timeout: float = 2.0,
+                 on_async_error: Optional[Callable[[FirmwareError], None]] = None) -> None:
         self._transport = transport
         self._timeout = timeout
         self._lock = Lock()
+        self._write_lock = Lock()
+        self._read_lock = Lock()
+        self._tickets: Deque[_Ticket] = deque()
+        self._on_async_error = on_async_error  # LIMIT_HIT
         self.done_count = 0  # ile linii DONE przyszlo (koniec ruchu)
 
     def command(self, cmd: str, timeout: Optional[float] = None) -> str:
         """Zwraca tresc odpowiedzi OK bez prefiksu; rzuca FirmwareError przy ERR."""
         with self._lock:
-            self._transport.write_line(cmd)
-            deadline = time.monotonic() + (timeout or self._timeout)
-            while time.monotonic() < deadline:
-                line = self._transport.read_line(timeout=0.05)
-                if not line or line.startswith("READY"):
-                    continue
-                if line == "DONE":
-                    self.done_count += 1
-                    continue
-                if line.startswith("OK"):
-                    return line[2:].strip()
-                if line.startswith("ERR"):
-                    raise parse_error(line)
+            return self._wait(self._send(cmd, urgent=False), cmd, timeout or self._timeout)
+
+    def urgent(self, cmd: str, timeout: float = 5.0) -> str:
+        """STOP / ESTOP: bez czekania na trwajaca komende."""
+        return self._wait(self._send(cmd, urgent=True), cmd, timeout)
+
+    def _send(self, cmd: str, urgent: bool) -> _Ticket:
+        ticket = _Ticket()
+        with self._write_lock:
+            while not urgent and self._tickets and self._tickets[0].abandoned:
+                self._tickets.popleft()
+            self._tickets.append(ticket)
+            try:
+                self._transport.write_line(cmd)
+            except Exception:
+                self._tickets.remove(ticket)
+                raise
+        return ticket
+
+    def _wait(self, ticket: _Ticket, cmd: str, timeout: float) -> str:
+        deadline = time.monotonic() + timeout
+        while ticket.line is None and time.monotonic() < deadline:
+            if self._read_lock.acquire(timeout=0.05):
+                try:
+                    if ticket.line is None:
+                        self._dispatch(self._transport.read_line(timeout=0.05))
+                finally:
+                    self._read_lock.release()
+        line = ticket.line
+        if line is None:
+            ticket.abandoned = True
             raise FirmwareError("TIMEOUT", f"brak odpowiedzi na {cmd!r}")
+        if line.startswith("OK"):
+            return line[2:].strip()
+        raise parse_error(line)
+
+    def _dispatch(self, line: Optional[str]) -> None:
+        if not line:
+            return
+        if line == "DONE":
+            self.done_count += 1
+        elif line.startswith("ERR LIMIT_HIT"):
+            # Asynchroniczne: potraktowane jako odpowiedz przesunelaby o jedna
+            # wszystkie nastepne odpowiedzi.
+            if self._on_async_error is not None:
+                self._on_async_error(parse_error(line))
+        elif line.startswith(("OK", "ERR")):
+            with self._write_lock:
+                ticket = self._tickets.popleft() if self._tickets else None
+            if ticket is not None:
+                ticket.line = line
 
     def status(self) -> Status:
         return parse_status(self.command("STATUS"))

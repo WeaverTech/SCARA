@@ -27,7 +27,7 @@ class __FlashStringHelper;
 struct SerialStub {
   std::deque<char> rx;
   void begin(long) {}
-  int available() { return (int)rx.size(); }
+  int available();
   int read() { char c = rx.front(); rx.pop_front(); return c; }
   void print(const char* s) { fputs(s, stdout); }
   void print(const __FlashStringHelper* s) { print(reinterpret_cast<const char*>(s)); }
@@ -38,6 +38,8 @@ struct SerialStub {
 };
 extern SerialStub Serial;
 
+using std::isfinite;
+inline void delay(unsigned long) {}
 int digitalRead(uint8_t pin);
 inline void pinMode(uint8_t, int) {}
 void attachInterrupt(uint8_t pin, void (*isr)(), int mode);
