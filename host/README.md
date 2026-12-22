@@ -28,15 +28,19 @@ Po resecie kontroler wysyla `READY SCARA-FW 2.2` (tresc z `FW_VERSION` w `config
 | `IK X<mm> Y<mm> [E0\|E1]` | `OK J1=.. J2=.. REACHABLE=0\|1` | samo IK, bez ruchu |
 | `SPEED <10-100>` | `OK` | globalny procent predkosci osi |
 | `GRIP 0\|1` | `OK` | gripper (serwo SG90): 0 = otwarty, 1 = zamkniety |
-| `STOP` | `OK` | stop z rampa |
-| `ESTOP` | `OK` | stop natychmiastowy + DISABLE (wymaga HOME) |
-| `ENABLE` / `DISABLE` | `OK` | sterowniki TB6600 |
+| `STOP` | `OK` + pozniej `DONE` | stop z rampa; przerywa tez `HOME` |
+| `ESTOP` | `OK` | stop natychmiastowy + DISABLE, bez `DONE`; przerywa tez `HOME` (potem wymagany HOME) |
+| `ENABLE` / `DISABLE` | `OK` | sterowniki TB6600; `HOME` zalacza je sam, `JOGR` i `SETHOME` przy odlaczonych daja `ERR AXIS_DISABLED` |
 
 Kody bledow: `BAD_CMD`, `NOT_HOMED`, `OUT_OF_REACH`, `EXCLUSION_ZONE`,
 `JOINT_LIMIT`, `BUSY`, `LIMIT_HIT`, `HOMING_FAIL`, `AXIS_DISABLED`.
 
 `EXCLUSION_ZONE` oznacza tez strefe kolizji J1-J2 (czlon 2 / wozek Z): ruch, ktory
 by w nia wszedl, jest odrzucany w calosci.
+
+W trakcie `HOME` firmware reaguje tylko na `STOP` i `ESTOP`: `HOME` konczy sie wtedy
+`ERR HOMING_FAIL`, a po nim przychodzi `OK`. Inne komendy dostaja po homingu `ERR BUSY`.
+`ERR LIMIT_HIT` jest asynchroniczne (jak `DONE`) i nie jest odpowiedzia na komende.
 
 ## Przyklad
 

@@ -1,6 +1,8 @@
 // Uruchamia prawdziwy src/main/main.ino na PC z modelem maszyny:
 //   host J1 J2 Z [silnik_J2 = 1|-1] < komendy
 // J1/J2/Z = poczatkowa pozycja FIZYCZNA (konwencja firmware: J2 dodatnie = CCW).
+// Prefiks "@OS=wartosc " wysyla komende dopiero, gdy os fizycznie minie te
+// wartosc w trakcie poprzedniej komendy, np. "@Z=-50 ESTOP".
 // Linie "#..." to zdarzenia modelu, reszta to odpowiedzi firmware.
 // Geometria modelu maszyny przychodzi z YAML przez argumenty -D (test_firmware.py),
 // a nie z config.h - inaczej test sprawdzalby stale nimi samymi.
@@ -16,8 +18,31 @@ static long steps[4];             // kroki fizyczne od startu
 static int motorJ2 = 1;
 static int lastAxis = -1, lastDir = 0;
 static bool collided = false;
+static bool enabled[4] = {};
+struct Trigger { int axis; double value; bool above; std::string cmd; };
+static std::deque<Trigger> triggers;
 static void (*isr[64])() = {};
 static const char* NAMES[] = {"J1", "J2", "Z", "TOOL"};
+
+static int axisOf(uint8_t pin) {
+  return pin == PIN_J1_STEP ? 0 : pin == PIN_J2_STEP ? 1 : pin == PIN_Z_STEP ? 2 : 3;
+}
+
+void physicalEnable(uint8_t pin, bool on) { enabled[axisOf(pin)] = on; }
+
+int SerialStub::available() {
+  if (!triggers.empty()) {
+    const Trigger& t = triggers.front();
+    if ((phys[t.axis] > t.value) != t.above) {
+      printf("#SENT %s J1=%.2f J2=%.2f Z=%.2f\n", t.cmd.c_str(), phys[0], phys[1], phys[2]);
+      for (char c : t.cmd) rx.push_back(c);
+      rx.push_back('\n');
+      triggers.pop_front();
+      if (!triggers.empty()) triggers.front().above = phys[triggers.front().axis] > triggers.front().value;
+    }
+  }
+  return (int)rx.size();
+}
 
 int digitalRead(uint8_t pin) {
   bool pressed = false;
@@ -39,7 +64,13 @@ static double contactJ2(double j1) {
 
 void physicalStep(uint8_t pin, int dir) {
   static const double perUnit[] = {Y_STEPS_J1, Y_STEPS_J2, Y_STEPS_Z, Y_STEPS_TOOL};
-  const int a = pin == PIN_J1_STEP ? 0 : pin == PIN_J2_STEP ? 1 : pin == PIN_Z_STEP ? 2 : 3;
+  const int a = axisOf(pin);
+  if (!enabled[a]) {
+    static bool reported = false;
+    if (!reported) printf("#LOST_STEPS %s\n", NAMES[a]);  // licznik idzie, os stoi
+    reported = true;
+    return;
+  }
   if (a == 1) dir *= motorJ2;
   const uint8_t limitPins[] = {LIMIT_PIN_J1, LIMIT_PIN_J2, LIMIT_PIN_Z, 0};
   const int before = a < 3 ? digitalRead(limitPins[a]) : HIGH;
@@ -81,11 +112,22 @@ int main(int argc, char** argv) {
   setup();
   std::string cmd;
   while (std::getline(std::cin, cmd)) {
+    while (std::cin.peek() == '@') {
+      std::string t;
+      std::getline(std::cin, t);
+      const size_t eq = t.find('='), sp = t.find(' ');
+      const std::string name = t.substr(1, eq - 1);
+      int axis = 0;
+      while (name != NAMES[axis]) ++axis;
+      triggers.push_back({axis, atof(t.substr(eq + 1, sp - eq - 1).c_str()), false, t.substr(sp + 1)});
+    }
+    if (!triggers.empty()) triggers.front().above = phys[triggers.front().axis] > triggers.front().value;
     printf("> %s\n", cmd.c_str());
     for (char c : cmd) Serial.rx.push_back(c);
     Serial.rx.push_back('\n');
     do loop(); while (anyAxisMoving());
     loop();
+    triggers.clear();
     printf("#POS J1=%.2f J2=%.2f Z=%.2f STEPS=%ld,%ld,%ld,%ld\n", phys[0], phys[1],
            phys[2], steps[0], steps[1], steps[2], steps[3]);
   }

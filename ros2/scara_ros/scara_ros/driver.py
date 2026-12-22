@@ -12,7 +12,9 @@ Serwisy:
   ~/home                  std_srvs/Trigger        homing na krancowkach (HOME)
   ~/set_home              std_srvs/Trigger        homing reczny (SETHOME): J1 i Z na krancowkach, J2 wyprostowane
   ~/grip                  std_srvs/SetBool        gripper: true = zamkniety
-  ~/stop                  std_srvs/Trigger        STOP
+  ~/stop                  std_srvs/Trigger        STOP (dziala takze w trakcie ~/home)
+  ~/estop                 std_srvs/Trigger        ESTOP: natychmiast + odlaczenie sterownikow
+  ~/enable                std_srvs/Trigger        ENABLE: zalaczenie sterownikow po ESTOP
 
 Parametry:
   port (str, "sim")       port szeregowy albo "sim" (symulator protokolu z webapp/)
@@ -25,7 +27,8 @@ from __future__ import annotations
 
 import rclpy
 from geometry_msgs.msg import Point
-from rclpy.executors import ExternalShutdownException
+from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
 from std_msgs.msg import String
@@ -53,18 +56,23 @@ class ScaraDriver(Node):
         rate_hz = self.declare_parameter("rate_hz", 20.0).value
         self._elbow_up = self.declare_parameter("elbow_up", True).value
 
-        self._client = LineClient(make_transport(port, baud))
-        version = self._client.command("VERSION")
-        self.get_logger().info(f"Polaczono z {port}: {version}")
-
+        self._client = LineClient(make_transport(port, baud),
+                                  on_async_error=self._report_error)
         self._joint_pub = self.create_publisher(JointState, "joint_states", 10)
         self._state_pub = self.create_publisher(String, "~/state", 10)
         self._error_pub = self.create_publisher(String, "~/last_error", 10)
+        version = self._client.command("VERSION")
+        self.get_logger().info(f"Polaczono z {port}: {version}")
+
         self.create_subscription(Point, "~/move_to", self._on_move_to, 10)
         self.create_service(Trigger, "~/home", self._on_home)
         self.create_service(Trigger, "~/set_home", self._on_set_home)
         self.create_service(SetBool, "~/grip", self._on_grip)
-        self.create_service(Trigger, "~/stop", self._on_stop)
+        self.create_service(Trigger, "~/enable", self._on_enable)
+        # Osobna grupa: ~/home blokuje swoja grupe na minuty, a STOP ma dojsc od razu.
+        urgent = ReentrantCallbackGroup()
+        self.create_service(Trigger, "~/stop", self._on_stop, callback_group=urgent)
+        self.create_service(Trigger, "~/estop", self._on_estop, callback_group=urgent)
         self.create_timer(1.0 / rate_hz, self._poll_status)
 
     # ------------------------------------------------------------ status
@@ -100,9 +108,10 @@ class ScaraDriver(Node):
         except FirmwareError as exc:
             self._report_error(exc)
 
-    def _run(self, cmd: str, response, timeout: float = 2.0):
+    def _run(self, cmd: str, response, timeout: float = 2.0, urgent: bool = False):
         try:
-            reply = self._client.command(cmd, timeout=timeout)
+            send = self._client.urgent if urgent else self._client.command
+            reply = send(cmd, timeout=timeout)
             response.success = True
             response.message = reply or "OK"
         except FirmwareError as exc:
@@ -122,14 +131,22 @@ class ScaraDriver(Node):
         return self._run(f"GRIP {1 if request.data else 0}", response)
 
     def _on_stop(self, _request, response):
-        return self._run("STOP", response)
+        return self._run("STOP", response, timeout=5.0, urgent=True)
+
+    def _on_estop(self, _request, response):
+        return self._run("ESTOP", response, timeout=5.0, urgent=True)
+
+    def _on_enable(self, _request, response):
+        return self._run("ENABLE", response)
 
 
 def main(args=None) -> None:
     rclpy.init(args=args)
     node = ScaraDriver()
+    executor = MultiThreadedExecutor(num_threads=4)
+    executor.add_node(node)
     try:
-        rclpy.spin(node)
+        executor.spin()
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:

@@ -42,7 +42,13 @@
 //    GRIP 0|1                    gripper (serwo SG90): 0 = otwarty, 1 = zamkniety
 //    STOP                        zatrzymanie z rampa hamowania
 //    ESTOP                       natychmiastowe zatrzymanie + DISABLE
-//    ENABLE / DISABLE            zalaczenie / odlaczenie sterownikow
+//                                STOP i ESTOP dzialaja takze w trakcie HOME:
+//                                HOME konczy sie wtedy ERR HOMING_FAIL, a po nim
+//                                przychodzi OK na STOP/ESTOP. Inne komendy w
+//                                trakcie HOME dostaja (po nim) ERR BUSY.
+//    ENABLE / DISABLE            zalaczenie / odlaczenie sterownikow. HOME sam je
+//                                zalacza; JOGR i SETHOME przy odlaczonych
+//                                sterownikach zwracaja ERR AXIS_DISABLED
 //
 //  Kody bledow: BAD_CMD, NOT_HOMED, OUT_OF_REACH, EXCLUSION_ZONE,
 //               JOINT_LIMIT, BUSY, LIMIT_HIT, HOMING_FAIL, AXIS_DISABLED
@@ -77,8 +83,19 @@ volatile bool limitHitJ2 = false;
 volatile bool limitHitZ = false;
 volatile bool limitMonitoringEnabled = false;
 
+bool driversEnabled = false;
+
+// Przerwanie homingu z portu szeregowego.
+enum class Abort : uint8_t { NONE, STOP, ESTOP };
+Abort homingAbort = Abort::NONE;
+// Odpowiedzi na komendy odebrane w trakcie HOME, wysylane po odpowiedzi na HOME
+// (kolejnosc odpowiedzi = kolejnosc komend): 'K' = OK, 'B' = ERR BUSY.
+char deferredReplies[16];
+uint8_t deferredCount = 0;
+
 char lineBuffer[96];
 uint8_t lineLength = 0;
+bool lineOverflow = false;
 
 // ---------------------------------------------------------------- ISR
 void isrLimitJ1() {
@@ -212,6 +229,7 @@ void enableAll() {
   axisZ.enableOutputs();
   axisTool.enableOutputs();
   if (ELBOW_PRESENT) axisJ2.enableOutputs();
+  driversEnabled = true;
 }
 
 void disableAll() {
@@ -219,6 +237,7 @@ void disableAll() {
   axisJ2.disableOutputs();
   axisZ.disableOutputs();
   axisTool.disableOutputs();
+  driversEnabled = false;
 }
 
 void stopAllRamped() {
@@ -248,52 +267,117 @@ void runAllAxes() {
 }
 
 // ------------------------------------------------------------- homing
-void runToTarget(AccelStepper& axis) {
-  while (axis.distanceToGo() != 0) axis.run();
+// Odbiera znaki z portu az do konca linii. true = kompletna linia w lineBuffer.
+bool readCommandLine() {
+  while (Serial.available() > 0) {
+    const char incoming = (char)Serial.read();
+    if (incoming == '\n' || incoming == '\r') {
+      if (lineLength == 0) continue;
+      lineBuffer[lineLength] = '\0';
+      lineLength = 0;
+      // Za dluga linia nie moze zostac wykonana po obcieciu (np. ucieta liczba).
+      if (lineOverflow) strcpy(lineBuffer, "?");
+      lineOverflow = false;
+      for (char* p = lineBuffer; *p != '\0'; ++p) *p = toupper(*p);
+      return true;
+    }
+    if (lineLength < sizeof(lineBuffer) - 1) {
+      lineBuffer[lineLength++] = incoming;
+    } else {
+      lineOverflow = true;
+    }
+  }
+  return false;
+}
+
+// Homing jest blokujacy, wiec sam musi czytac port - inaczej STOP i ESTOP
+// czekalyby na jego koniec.
+void pollHomingSerial() {
+  while (readCommandLine()) {
+    char reply = 'B';
+    if (strcmp(lineBuffer, "ESTOP") == 0) {
+      emergencyStop();
+      homingAbort = Abort::ESTOP;
+      reply = 'K';
+    } else if (strcmp(lineBuffer, "STOP") == 0) {
+      if (homingAbort == Abort::NONE) homingAbort = Abort::STOP;
+      reply = 'K';
+    }
+    if (deferredCount < sizeof(deferredReplies)) deferredReplies[deferredCount++] = reply;
+  }
+}
+
+// Wolane przed kazdym krokiem homingu. true = przerwano i os juz stoi.
+bool homingAborted(AccelStepper& axis) {
+  pollHomingSerial();
+  if (homingAbort == Abort::NONE) return false;
+  if (homingAbort == Abort::STOP) {
+    axis.stop();
+    while (axis.distanceToGo() != 0) {
+      axis.run();
+      pollHomingSerial();  // ESTOP w trakcie hamowania zeruje distanceToGo
+    }
+  }
+  return true;
+}
+
+bool runToTarget(AccelStepper& axis) {
+  while (axis.distanceToGo() != 0) {
+    if (homingAborted(axis)) return false;
+    axis.run();
+  }
+  return true;
+}
+
+// Jedzie, az krancowka osiagnie zadany stan. false = koniec drogi albo przerwanie.
+bool runUntilLimit(AccelStepper& axis, uint8_t limitPin, bool pressed) {
+  while (limitPressed(limitPin) != pressed) {
+    if (axis.distanceToGo() == 0 || homingAborted(axis)) return false;
+    axis.run();
+  }
+  return true;
 }
 
 // Sekwencja: szybki najazd -> odjazd -> wolny najazd (latch) -> zero osi.
-bool homeAxisBlocking(AccelStepper& axis, uint8_t limitPin, int8_t dir,
+bool homeAxisSequence(AccelStepper& axis, uint8_t limitPin, int8_t dir,
                       long homeSteps, long travelSteps, long backoffSteps,
                       float seekSpeed, float latchSpeed, float restoreSpeed) {
-  limitMonitoringEnabled = false;  // ISR nie moze przerywac homingu
-
   // Faza 1: szybki najazd na krancowke.
   axis.setMaxSpeed(seekSpeed);
   axis.move((long)dir * travelSteps);
-  while (!limitPressed(limitPin)) {
-    if (axis.distanceToGo() == 0) {
-      axis.setMaxSpeed(restoreSpeed);
-      return false;  // przejechano caly zakres bez trafienia
-    }
-    axis.run();
-  }
+  if (!runUntilLimit(axis, limitPin, true)) return false;
   axis.stop();
-  runToTarget(axis);
+  if (!runToTarget(axis)) return false;
 
-  // Faza 2: odjazd od krancowki.
+  // Faza 2: odjazd, az krancowka pusci, i jeszcze o backoffSteps. Os mogla stac
+  // gleboko za punktem zadzialania; sam staly odjazd zostawialby ja wcisnieta
+  // i faza 3 zlapalaby zla pozycje.
+  axis.move((long)(-dir) * (backoffSteps * 4L));
+  if (!runUntilLimit(axis, limitPin, false)) return false;
   axis.move((long)(-dir) * backoffSteps);
-  runToTarget(axis);
+  if (!runToTarget(axis)) return false;
 
   // Faza 3: wolny najazd - dokladny latch pozycji.
   axis.setMaxSpeed(latchSpeed);
   axis.move((long)dir * (backoffSteps * 4L));
-  while (!limitPressed(limitPin)) {
-    if (axis.distanceToGo() == 0) {
-      axis.setMaxSpeed(restoreSpeed);
-      return false;
-    }
-    axis.run();
-  }
+  if (!runUntilLimit(axis, limitPin, true)) return false;
   axis.setCurrentPosition(homeSteps);
 
   // Odjazd na pozycje spoczynkowa tuz za krancowka.
   axis.setMaxSpeed(restoreSpeed);
   axis.move((long)(-dir) * backoffSteps);
-  runToTarget(axis);
+  return runToTarget(axis);
+}
 
+bool homeAxisBlocking(AccelStepper& axis, uint8_t limitPin, int8_t dir,
+                      long homeSteps, long travelSteps, long backoffSteps,
+                      float seekSpeed, float latchSpeed, float restoreSpeed) {
+  limitMonitoringEnabled = false;  // ISR nie moze przerywac homingu
+  const bool ok = homeAxisSequence(axis, limitPin, dir, homeSteps, travelSteps,
+                                   backoffSteps, seekSpeed, latchSpeed, restoreSpeed);
+  axis.setMaxSpeed(restoreSpeed);
   limitMonitoringEnabled = true;
-  return true;
+  return ok;
 }
 
 bool homeZ() {
@@ -305,10 +389,10 @@ bool homeZ() {
 }
 
 // Lokiec na 0 (ramie wyprostowane) - z dala od wozka przy kazdym kacie J1.
-void moveJ2ToZero() {
-  if (!ELBOW_PRESENT) return;
+bool moveJ2ToZero() {
+  if (!ELBOW_PRESENT) return true;
   axisJ2.moveTo(lroundf(J2_AFTER_HOMING_DEG * STEPS_PER_DEG_J2));
-  runToTarget(axisJ2);
+  return runToTarget(axisJ2);
 }
 
 bool homeJ1() {
@@ -317,7 +401,13 @@ bool homeJ1() {
       lroundf(J1_HOME_POS_DEG * STEPS_PER_DEG_J1), HOMING_TRAVEL_J1,
       HOMING_BACKOFF_J1, HOMING_SEEK_SPEED, HOMING_LATCH_SPEED,
       scaledSpeed(J1_MAX_SPEED));
-  j1Referenced = homedJ1;
+  // Po nieudanym najezdzie bark moze stac przy krancowce, czyli tam, gdzie
+  // kolejny najazd J2 uderzylby w wozek. Bez wiarygodnego licznika zakladamy
+  // najgorszy przypadek: HOME odmowi, dopoki operator nie odjedzie JOGR J1.
+  if (!homedJ1 && !(j1Referenced && homingAbort != Abort::NONE)) {
+    axisJ1.setCurrentPosition(lroundf(J1_HOME_POS_DEG * STEPS_PER_DEG_J1));
+  }
+  j1Referenced = true;
   return homedJ1;
 }
 
@@ -332,8 +422,7 @@ bool homeJ2() {
       lroundf(J2_HOME_POS_DEG * STEPS_PER_DEG_J2), HOMING_TRAVEL_J2,
       HOMING_BACKOFF_J2, HOMING_SEEK_SPEED_J2, HOMING_LATCH_SPEED_J2,
       scaledSpeed(J2_MAX_SPEED));
-  if (homedJ2) moveJ2ToZero();
-  return homedJ2;
+  return homedJ2 && moveJ2ToZero();
 }
 
 // J2 jedzie do krancowki przez kat, przy ktorym skrecony bark oznacza uderzenie
@@ -350,12 +439,22 @@ bool prepareShoulderForJ2Homing() {
   if (shoulderClearForJ2Homing()) return true;
   if (!homedJ1 || !homedJ2) return false;  // pozycja niepewna - nie ruszamy sami
   axisJ1.moveTo(0);
-  runToTarget(axisJ1);
-  return true;
+  return runToTarget(axisJ1);
 }
 
 // ---------------------------------------------------------- komendy
-// Parser argumentow "OS [wartosc]" (np. "J1 -12.5"). Zwraca liczbe pol (0-2).
+// Cala liczba do konca pola. Odrzuca smieci ("5abc") i NAN/INF, ktore przeszlyby
+// przez porownania z limitami.
+bool parseNumber(const char* text, float& out) {
+  char* end = nullptr;
+  const float value = strtod(text, &end);
+  if (end == text || (*end != ' ' && *end != '\0') || !isfinite(value)) return false;
+  out = value;
+  return true;
+}
+
+// Parser argumentow "OS [wartosc]" (np. "J1 -12.5"). Zwraca liczbe pol (0-2)
+// albo -1, gdy wartosc nie jest poprawna liczba.
 // Uwaga: avr-libc nie obsluguje "%f" w sscanf (wymaga libscanf_flt), wiec
 // sscanf("%7s %f") zawsze zwracal 1 i JOG/JOGR/SETHOME odrzucaly argumenty.
 int parseAxisArgs(const char* args, char* axisName, uint8_t nameSize,
@@ -370,19 +469,17 @@ int parseAxisArgs(const char* args, char* axisName, uint8_t nameSize,
   if (n == 0) return 0;
   while (*args == ' ') ++args;
   if (*args == '\0') return 1;
-  char* end = nullptr;
-  const float parsed = strtod(args, &end);
-  if (end == args) return 1;  // po nazwie osi nie ma poprawnej liczby
-  value = parsed;
-  return 2;
+  return parseNumber(args, value) ? 2 : -1;
 }
 
 // Wyszukuje w komendzie parametr postaci "<litera><liczba>", np. X120.5.
-bool parseParam(const char* cmd, char key, float& out) {
+// Zwraca false, gdy go nie ma; niepoprawna liczba ustawia dodatkowo invalid.
+bool parseParam(const char* cmd, char key, float& out, bool& invalid) {
   for (const char* p = cmd; *p != '\0'; ++p) {
     if (*p == key && (p == cmd || *(p - 1) == ' ')) {
-      out = atof(p + 1);
-      return true;
+      if (parseNumber(p + 1, out)) return true;
+      invalid = true;
+      return false;
     }
   }
   return false;
@@ -417,6 +514,13 @@ void printStatus() {
   Serial.println(gripperClosed ? 1 : 0);
 }
 
+// Przy odlaczonych sterownikach kroki nie ruszaja osi, a licznik by je zliczal.
+bool rejectWhenDisabled() {
+  if (driversEnabled) return false;
+  sendErr(F("AXIS_DISABLED"), F("sterowniki odlaczone - ENABLE albo HOME"));
+  return true;
+}
+
 void commandSpeed(const char* args) {
   const int pct = atoi(args);
   if (pct < SPEED_PERCENT_MIN || pct > SPEED_PERCENT_MAX) {
@@ -443,40 +547,60 @@ void commandGrip(const char* args) {
 }
 
 void commandHome(const char* args) {
+  // args wskazuje na lineBuffer, ktory homing nadpisuje - tu ostatni odczyt.
   const bool all = args[0] == '\0';
-  if ((all || strcmp(args, "J2") == 0) && !shoulderClearForJ2Homing() &&
+  const bool onlyZ = strcmp(args, "Z") == 0;
+  const bool onlyJ1 = strcmp(args, "J1") == 0;
+  const bool onlyJ2 = strcmp(args, "J2") == 0;
+  if (!all && !onlyZ && !onlyJ1 && !onlyJ2) {
+    sendErr(F("BAD_CMD"), F("uzycie: HOME [J1|J2|Z]"));
+    return;
+  }
+  if ((all || onlyJ2) && !shoulderClearForJ2Homing() &&
       !(homedJ1 && homedJ2)) {
     sendErr(F("HOMING_FAIL"),
             F("J1 zbyt skrecone, J2 uderzyloby w wozek - ENABLE i odjedz JOGR J1 do |J1| < 60"));
     return;
   }
-  if (strcmp(args, "J1") == 0 && ELBOW_PRESENT && !homedJ2) {
+  if (onlyJ1 && ELBOW_PRESENT && !homedJ2) {
     sendErr(F("NOT_HOMED"), F("najpierw HOME J2 (lokiec musi byc na 0)"));
     return;
   }
+  // Po ESTOP / DISABLE / LIMIT_HIT sterowniki sa odlaczone: bez tego silniki by
+  // staly, a licznik krokow szedl.
+  if (!driversEnabled) {
+    enableAll();
+    delay(DRIVER_ENABLE_DELAY_MS);
+  }
+  homingAbort = Abort::NONE;
+  deferredCount = 0;
   state = State::HOMING;
   bool ok = true;
   if (all) {
     // YAML: bazowanie.kolejnosc = Z, J2, J2 na 0 (w homeJ2), J1.
     ok = homeZ() && prepareShoulderForJ2Homing() && homeJ2() && homeJ1();
-  } else if (strcmp(args, "Z") == 0) {
+  } else if (onlyZ) {
     ok = homeZ();
-  } else if (strcmp(args, "J1") == 0) {
-    moveJ2ToZero();
-    ok = homeJ1();
-  } else if (strcmp(args, "J2") == 0) {
-    ok = prepareShoulderForJ2Homing() && homeJ2();
+  } else if (onlyJ1) {
+    ok = moveJ2ToZero() && homeJ1();
   } else {
-    state = State::IDLE;
-    sendErr(F("BAD_CMD"), F("uzycie: HOME [J1|J2|Z]"));
-    return;
+    ok = prepareShoulderForJ2Homing() && homeJ2();
   }
   state = State::IDLE;
   limitMonitoringEnabled = true;
   if (ok) {
     sendOk();
+  } else if (homingAbort != Abort::NONE) {
+    sendErr(F("HOMING_FAIL"), F("przerwane przez STOP/ESTOP"));
   } else {
-    sendErr(F("HOMING_FAIL"), F("krancowka nieosiagnieta w zakresie ruchu"));
+    sendErr(F("HOMING_FAIL"), F("krancowka nieosiagnieta albo stale wcisnieta"));
+  }
+  for (uint8_t i = 0; i < deferredCount; ++i) {
+    if (deferredReplies[i] == 'K') {
+      sendOk();
+    } else {
+      sendErr(F("BUSY"), F("homing w toku - dziala tylko STOP i ESTOP"));
+    }
   }
 }
 
@@ -486,13 +610,14 @@ void commandMove(const char* args) {
     return;
   }
   float x = NAN, y = NAN, z = NAN, tool = NAN, elbowFlag = 1.0f;
-  const bool hasX = parseParam(args, 'X', x);
-  const bool hasY = parseParam(args, 'Y', y);
-  const bool hasZ = parseParam(args, 'Z', z);
-  const bool hasTool = parseParam(args, 'T', tool);
-  parseParam(args, 'E', elbowFlag);
+  bool invalid = false;
+  const bool hasX = parseParam(args, 'X', x, invalid);
+  const bool hasY = parseParam(args, 'Y', y, invalid);
+  const bool hasZ = parseParam(args, 'Z', z, invalid);
+  const bool hasTool = parseParam(args, 'T', tool, invalid);
+  parseParam(args, 'E', elbowFlag, invalid);
 
-  if (!hasX || !hasY) {
+  if (!hasX || !hasY || invalid) {
     sendErr(F("BAD_CMD"), F("uzycie: MOVE X<mm> Y<mm> [Z<mm>] [T<deg>] [E0|E1]"));
     return;
   }
@@ -602,6 +727,7 @@ void commandJog(const char* args) {
 // pozycji krancowych) - wtedy limity programowe NIE sa egzekwowane,
 // bo pozycja osi jest nieznana.
 void commandJogRelative(const char* args) {
+  if (rejectWhenDisabled()) return;
   char axisName[8];
   float delta = 0.0f;
   if (parseAxisArgs(args, axisName, sizeof(axisName), delta) != 2) {
@@ -662,11 +788,16 @@ void commandJogRelative(const char* args) {
 // Robot nalezy najpierw recznie (JOGR) dojechac do pozycji odniesienia:
 // J1 i Z na krancowkach, J2 wyprostowane (0).
 void commandSetHome(const char* args) {
+  if (rejectWhenDisabled()) return;
   char axisName[8] = "";
   float value = NAN;
   const int parsed = parseAxisArgs(args, axisName, sizeof(axisName), value);
 
-  if (parsed <= 0) {
+  if (parsed < 0) {
+    sendErr(F("BAD_CMD"), F("niepoprawna wartosc"));
+    return;
+  }
+  if (parsed == 0) {
     axisJ1.setCurrentPosition(lroundf(J1_HOME_POS_DEG * STEPS_PER_DEG_J1));
     axisJ2.setCurrentPosition(lroundf(J2_SETHOME_ALL_DEG * STEPS_PER_DEG_J2));
     axisZ.setCurrentPosition(lroundf(Z_HOME_POS_MM * STEPS_PER_MM_Z));
@@ -701,11 +832,14 @@ void commandSetHome(const char* args) {
 
 void commandIkOnly(const char* args) {
   float x = NAN, y = NAN, elbowFlag = 1.0f;
-  if (!parseParam(args, 'X', x) || !parseParam(args, 'Y', y)) {
+  bool invalid = false;
+  const bool hasX = parseParam(args, 'X', x, invalid);
+  const bool hasY = parseParam(args, 'Y', y, invalid);
+  parseParam(args, 'E', elbowFlag, invalid);
+  if (!hasX || !hasY || invalid) {
     sendErr(F("BAD_CMD"), F("uzycie: IK X<mm> Y<mm> [E0|E1]"));
     return;
   }
-  parseParam(args, 'E', elbowFlag);
   float j1, j2;
   if (!inverseKinematics(x, y, elbowFlag >= 0.5f, j1, j2)) {
     sendErr(F("OUT_OF_REACH"), F("punkt poza zasiegiem ramienia"));
@@ -722,9 +856,6 @@ void commandIkOnly(const char* args) {
 }
 
 void processCommand(char* cmd) {
-  // Normalizacja: wielkie litery.
-  for (char* p = cmd; *p != '\0'; ++p) *p = toupper(*p);
-
   if (state == State::MOVING && anyAxisMoving() &&
       strncmp(cmd, "STOP", 4) != 0 && strncmp(cmd, "ESTOP", 5) != 0 &&
       strncmp(cmd, "STATUS", 6) != 0 && strncmp(cmd, "PING", 4) != 0 &&
@@ -779,20 +910,7 @@ void processCommand(char* cmd) {
 }
 
 void handleSerial() {
-  while (Serial.available() > 0) {
-    const char incoming = (char)Serial.read();
-    if (incoming == '\n' || incoming == '\r') {
-      if (lineLength > 0) {
-        lineBuffer[lineLength] = '\0';
-        processCommand(lineBuffer);
-        lineLength = 0;
-      }
-      continue;
-    }
-    if (lineLength < sizeof(lineBuffer) - 1) {
-      lineBuffer[lineLength++] = incoming;
-    }
-  }
+  while (readCommandLine()) processCommand(lineBuffer);
 }
 
 void checkLimitFlags() {

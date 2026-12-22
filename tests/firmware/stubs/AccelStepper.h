@@ -4,6 +4,7 @@
 #include "Arduino.h"
 
 void physicalStep(uint8_t stepPin, int direction);
+void physicalEnable(uint8_t stepPin, bool on);
 
 class AccelStepper {
  public:
@@ -19,8 +20,8 @@ class AccelStepper {
   void setAcceleration(float) {}
   void setEnablePin(uint8_t) {}
   void setPinsInverted(bool dir, bool, bool) { dirInverted_ = dir; }
-  void enableOutputs() {}
-  void disableOutputs() {}
+  void enableOutputs() { physicalEnable(pin_, true); }
+  void disableOutputs() { physicalEnable(pin_, false); }
   bool run() {
     if (pos_ == target_) return false;
     const int d = target_ > pos_ ? 1 : -1;

@@ -73,7 +73,8 @@ stronie nie:
 - **Wizualizacja 2D** na zywo: ramie, obszar roboczy, strefa wykluczenia,
   punkty, slad TCP (polling STATUS ~10 Hz przez WebSocket).
 - **Bezpieczenstwo**: STOP (rampa) i E-STOP (odciecie sterownikow, wymagany
-  ponowny HOME) zawsze widoczne; blokada ruchow przed homingiem.
+  ponowny HOME) zawsze widoczne, dzialaja od razu takze w trakcie programu, ruchu
+  liniowego i homingu; po E-STOP przycisk "Zalacz silniki" pozwala odjechac jogiem; blokada ruchow przed homingiem.
 - **Konsola**: podglad surowej komunikacji + reczne komendy.
 
 ## Architektura

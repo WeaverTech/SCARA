@@ -15,7 +15,9 @@ Node `scara_driver` łączy firmware SCARA-FW 2.2 z ROS 2. Nie zmienia ani firmw
 | `~/home` | `std_srvs/Trigger` | `HOME` na krańcówkach (blokujący, do 300 s) |
 | `~/set_home` | `std_srvs/Trigger` | `SETHOME`: J1 i Z stoją na krańcówkach, J2 wyprostowane |
 | `~/grip` | `std_srvs/SetBool` | `GRIP 1/0` |
-| `~/stop` | `std_srvs/Trigger` | `STOP` |
+| `~/stop` | `std_srvs/Trigger` | `STOP`; działa także w trakcie `~/home` |
+| `~/estop` | `std_srvs/Trigger` | `ESTOP`: natychmiast, z odłączeniem sterowników; działa także w trakcie `~/home` |
+| `~/enable` | `std_srvs/Trigger` | `ENABLE`: załączenie sterowników po `ESTOP` |
 
 Parametry: `port` (`sim` albo np. `/dev/ttyACM0`), `baud` (115200), `rate_hz` (20), `elbow_up` (true).
 
@@ -67,6 +69,6 @@ colcon test --base-paths ros2 && colcon test-result --verbose       # + launch_t
 
 ## Ograniczenia (świadome)
 
-- Jeden wątek: serwis `home` blokuje odpytywanie `STATUS` na czas homingu, tak samo jak firmware.
+- Serwis `home` blokuje odpytywanie `STATUS` na czas homingu, tak samo jak firmware. `stop` i `estop` mają osobną grupę callbacków, więc przechodzą od razu.
 - `move_to` to temat, a nie akcja: wynik jest w `~/state` i `~/last_error`. Akcja (`FollowJointTrajectory` albo własna) to następny krok, razem z `ros2_control`.
 - `SerialTransport` i symulator są brane z `webapp/backend` (`package_dir` w `setup.py`), żeby protokół po stronie PC był w repo w jednym miejscu.
