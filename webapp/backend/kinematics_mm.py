@@ -37,6 +37,17 @@ HOMING_MAX_ABS_J1_DEG = _G.homing_max_abs_j1
 in_collision_zone = _G.in_collision_zone
 path_hits_collision_zone = _G.path_hits_collision_zone
 
+# Chwytak (jak GRIPPER_MOUNTED w config.h).
+TOOL_COLLISION_TABLE = _G.tool_collision_table
+TOOL_LOW_Z_MM = _G.tool_low_z
+TOOL_LOW_X_MAX_MM, TOOL_LOW_Y_MAX_MM = _G.tool_low_x_max, _G.tool_low_y_max
+TOOL_HOMING_Z_MM = _G.tool_homing_z
+TOOL_CABLE_MAX_DEG = _G.tool_cable_max
+JAW_MAX_SPREAD_MM = _G.jaw_max_spread
+JAW_MM_PER_DEG = _G.jaw_mm_per_deg
+path_hits_base = _G.path_hits_base
+tcp_distance_to_base = _G.tcp_distance_to_base
+
 
 def forward(j1_deg: float, j2_deg: float) -> Tuple[float, float]:
     """Kinematyka prosta: katy [deg] -> (x, y) [mm] w ukladzie barku."""
@@ -75,8 +86,12 @@ def joints_within_limits(j1_deg: float, j2_deg: float) -> bool:
             and J2_MIN_DEG <= j2_deg <= J2_MAX_DEG)
 
 
-def validate_point(x: float, y: float, elbow_up: bool = True) -> Optional[str]:
-    """Zwraca None gdy punkt jest osiagalny, inaczej kod bledu."""
+def validate_point(x: float, y: float, elbow_up: bool = True,
+                   tool: bool = False, z: Optional[float] = None) -> Optional[str]:
+    """Zwraca None gdy punkt jest osiagalny, inaczej kod bledu.
+
+    tool: chwytak zalozony; z sprawdza wtedy takze zakaz nisko nad podstawa.
+    """
     if in_column_exclusion(x, y):
         return "EXCLUSION_ZONE"
     ik = inverse(x, y, elbow_up)
@@ -84,6 +99,9 @@ def validate_point(x: float, y: float, elbow_up: bool = True) -> Optional[str]:
         return "OUT_OF_REACH"
     if not joints_within_limits(*ik):
         return "JOINT_LIMIT"
-    if in_collision_zone(*ik):
+    if in_collision_zone(*ik, tool):
+        return "EXCLUSION_ZONE"
+    if (tool and z is not None and z < TOOL_LOW_Z_MM - 0.005
+            and tcp_distance_to_base(*ik) <= 0):
         return "EXCLUSION_ZONE"
     return None

@@ -1,8 +1,8 @@
 # SCARA - kompletny schemat okablowania
 
-Okablowanie dla firmware **SCARA-FW 2.2** (`src/main/config.h`).
+Okablowanie dla firmware **SCARA-FW 2.3** (`src/main/config.h`).
 Kontroler: Arduino Mega 2560, 4x sterownik TB6600, 4x NEMA 17,
-serwo SG90 (gripper), opcjonalnie 3 krancowki optyczne.
+serwo MG90S (gripper), opcjonalnie 3 krancowki optyczne.
 
 To jest aktualna mapa pinow. Starsze szkice (PR #1, galezie
 `scara-robot-v1` i `scara-project-scaffold-7917`) mialy inne piny
@@ -39,10 +39,10 @@ Trzy niezalezne obwody zasilania:
 | --- | --- | --- |
 | Silniki | 24 V / 8.3 A (200 W) | Zaciski VCC/GND kazdego TB6600 |
 | Logika | 9 V (barrel jack) | Arduino Mega |
-| Serwo | 5 V (UBEC/BEC min. 1 A) | SG90 grippera (masa wspolna z Arduino!) |
+| Serwo | 5 V (UBEC/BEC min. 1 A) | MG90S grippera (masa wspolna z Arduino!) |
 
 > TB6600 maja wejscia optoizolowane, wiec masa 24 V **nie musi** byc laczona
-> z masa Arduino. Masa serwa SG90 i ewentualnych krancowek **musi** byc
+> z masa Arduino. Masa serwa MG90S i ewentualnych krancowek **musi** byc
 > wspolna z GND Arduino.
 
 ## 1. Sterowniki TB6600 -> Arduino Mega
@@ -109,17 +109,18 @@ wiec robot dziala bez krancowek - homing wykonuj komenda `SETHOME`
 > Jesli czujnik daje stan HIGH przy zadzialaniu, zmien
 > `LIMIT_ACTIVE_STATE` w `config.h` na `HIGH`.
 
-## 5. Gripper - serwo SG90
+## 5. Gripper - serwo MG90S
 
-| Przewod SG90 | Podlaczenie |
+| Przewod MG90S | Podlaczenie |
 | --- | --- |
 | Pomaranczowy (sygnal) | pin **44** Arduino |
 | Czerwony (+) | +5 V z **osobnego** zrodla 5 V (UBEC/BEC >= 1 A) |
 | Brazowy (GND) | GND zrodla 5 V **oraz** GND Arduino (wspolna masa!) |
 
-Nie zasilaj serwa z pinu 5V Arduino - SG90 przy zablokowaniu potrafi
-pobrac >0.5 A i zresetuje plytke. Katy otwarcia/zamkniecia: `GRIPPER_OPEN_DEG`
-/ `GRIPPER_CLOSED_DEG` w `config.h` (domyslnie 20 / 110 stopni).
+Nie zasilaj serwa z pinu 5V Arduino - MG90S przy zablokowaniu potrafi
+pobrac >0.5 A i zresetuje plytke. Kat przy szczekach zamknietych i
+kierunek: `JAW_SERVO_CLOSED_DEG` i `JAW_SERVO_DIR` w `config.h`. Ustaw je na `JAW 0` i `JAW 40`,
+zanim zalozysz zebatke.
 
 ## 6. Kolejnosc uruchomienia i test
 
@@ -134,7 +135,7 @@ pobrac >0.5 A i zresetuje plytke. Katy otwarcia/zamkniecia: `GRIPPER_OPEN_DEG`
    na 1 w `config.h`. Zly kierunek J1/Z: zamien A+ z A-.
    Potem wcisnij recznie kazda krancowke (`ERR LIMIT_HIT` z nazwa osi), `ENABLE`
    i dopiero wtedy `HOME`, z reka na wylaczniku 24 V.
-5. `GRIP 1` / `GRIP 0` - test grippera.
+5. `JAW 0`, `JAW 20`, `JAW 40` - test chwytaka.
 6. Dalej pracuj z aplikacji webowej (`webapp/`), najpierw na 10-20%
    predkosci.
 
@@ -149,5 +150,5 @@ pobrac >0.5 A i zresetuje plytke. Katy otwarcia/zamkniecia: `GRIPPER_OPEN_DEG`
 - [ ] Fizyczny wylacznik 24 V w zasiegu reki. E-STOP w GUI go nie zastepuje
       (nie zadziala przy zawieszonym USB, komputerze albo Arduino).
 - [ ] Pierwsze ruchy: mala predkosc, reka na wylaczniku 24 V.
-- [ ] Podeprzyj ramie przed proba E-STOP: po odlaczeniu sterownikow os Z moze
-      opasc (`pytania_geometria.md`, P8).
+- [ ] Podeprzyj ramie przed proba E-STOP: os Z ma zostac pod pradem, ale
+      przy zaniku zasilania opadnie (`pytania_geometria.md`, P8).

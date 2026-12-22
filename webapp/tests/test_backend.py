@@ -380,7 +380,7 @@ def test_connect_retries_ping_after_bootloader_swallow(tmp_path, monkeypatch):
                     return  # bootloader polknal pierwszy PING
                 self.replies.append("OK PONG")
             elif line == "VERSION":
-                self.replies.append("OK SCARA-FW 2.2")
+                self.replies.append("OK SCARA-FW 2.3")
             elif line == "STATUS":
                 self.replies.append(
                     "OK STATE=IDLE HOMED=0 X=0 Y=0 Z=0 "
@@ -458,13 +458,13 @@ def test_connect_waits_for_ready_before_poller(tmp_path, monkeypatch):
             # READY dopiero po 0.25 s (symulacja bootloadera Mega).
             if time.monotonic() - self.t0 >= 0.25 and not getattr(self, "_sent", False):
                 self._sent = True
-                return "READY SCARA-FW 2.2"
+                return "READY SCARA-FW 2.3"
             if self.cmds:
                 cmd = self.cmds.pop(0)
                 if cmd == "PING":
                     return "OK PONG"
                 if cmd == "VERSION":
-                    return "OK SCARA-FW 2.2"
+                    return "OK SCARA-FW 2.3"
                 if cmd == "STATUS":
                     return ("OK STATE=IDLE HOMED=0 X=0 Y=0 Z=0 "
                             "J1=0 J2=0 TOOL=0 SPEED=100 GRIP=0")

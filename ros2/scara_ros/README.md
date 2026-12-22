@@ -1,8 +1,8 @@
 # scara_ros — sterownik ROS 2 (Jazzy)
 
-> **In English.** A ROS 2 (Jazzy, `rclpy`) driver for this arm. It wraps the SCARA-FW 2.2 serial protocol and publishes `/joint_states` that match `sim/scara.urdf`. It takes TCP targets on `~/move_to` and exposes `home`, `set_home`, `grip` and `stop` services. A launch file adds `robot_state_publisher` and optional MCAP rosbag recording. The same code runs against the real Arduino or the protocol simulator from `webapp/` (`port:=sim`). Tests: plain pytest for the protocol, and a `launch_testing` integration test (driver → simulator → `/joint_states` → target reached). CI runs both.
+> **In English.** A ROS 2 (Jazzy, `rclpy`) driver for this arm. It wraps the SCARA-FW 2.3 serial protocol and publishes `/joint_states` that match `sim/scara.urdf`. It takes TCP targets on `~/move_to` and exposes `home`, `set_home`, `grip` and `stop` services. A launch file adds `robot_state_publisher` and optional MCAP rosbag recording. The same code runs against the real Arduino or the protocol simulator from `webapp/` (`port:=sim`). Tests: plain pytest for the protocol, and a `launch_testing` integration test (driver → simulator → `/joint_states` → target reached). CI runs both.
 
-Node `scara_driver` łączy firmware SCARA-FW 2.2 z ROS 2. Nie zmienia ani firmware, ani panelu webowego. Port `sim` korzysta z tego samego symulatora protokołu co panel (`webapp/backend/transport.py`), więc całość działa bez robota na stole.
+Node `scara_driver` łączy firmware SCARA-FW 2.3 z ROS 2. Nie zmienia ani firmware, ani panelu webowego. Port `sim` korzysta z tego samego symulatora protokołu co panel (`webapp/backend/transport.py`), więc całość działa bez robota na stole.
 
 ## Interfejs
 
@@ -15,8 +15,9 @@ Node `scara_driver` łączy firmware SCARA-FW 2.2 z ROS 2. Nie zmienia ani firmw
 | `~/home` | `std_srvs/Trigger` | `HOME` na krańcówkach (blokujący, do 300 s) |
 | `~/set_home` | `std_srvs/Trigger` | `SETHOME`: J1 i Z stoją na krańcówkach, J2 wyprostowane |
 | `~/grip` | `std_srvs/SetBool` | `GRIP 1/0` |
+| `~/jaw` | `std_msgs/Float64` (subskrypcja) | `JAW`: rozstaw szczęk w metrach, 0–0,040 |
 | `~/stop` | `std_srvs/Trigger` | `STOP`; działa także w trakcie `~/home` |
-| `~/estop` | `std_srvs/Trigger` | `ESTOP`: natychmiast, z odłączeniem sterowników; działa także w trakcie `~/home` |
+| `~/estop` | `std_srvs/Trigger` | `ESTOP`: natychmiast, odłącza J1, J2 i TOOL (Z zostaje pod prądem); działa także w trakcie `~/home` |
 | `~/enable` | `std_srvs/Trigger` | `ENABLE`: załączenie sterowników po `ESTOP` |
 
 Parametry: `port` (`sim` albo np. `/dev/ttyACM0`), `baud` (115200), `rate_hz` (20), `elbow_up` (true).

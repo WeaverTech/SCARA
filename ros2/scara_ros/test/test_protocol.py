@@ -127,3 +127,13 @@ def test_collision_with_frame_rejected():
     with pytest.raises(FirmwareError) as err:
         client.command("JOGR J2 1")
     assert err.value.code == "EXCLUSION_ZONE"
+
+
+def test_gripper_variant():
+    client = LineClient(SimulatedTransport(gripper=True))
+    assert client.command("VERSION").endswith("GRIPPER=1")
+    client.command("JAW 15")
+    assert client.status().jaw_mm == 15.0 and client.status().grip_closed is True
+    with pytest.raises(FirmwareError) as err:
+        client.command("HOME J2")            # najpierw Z, potem J2
+    assert err.value.code == "NOT_HOMED"

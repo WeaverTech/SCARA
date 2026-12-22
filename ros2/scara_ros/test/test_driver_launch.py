@@ -14,7 +14,7 @@ import pytest
 import rclpy
 from geometry_msgs.msg import Point
 from sensor_msgs.msg import JointState
-from std_msgs.msg import String
+from std_msgs.msg import Float64, String
 from std_srvs.srv import SetBool, Trigger
 
 L1_MM, L2_MM = 139.93, 140.0  # YAML: ramie.L1_mm, ramie.L2_mm
@@ -73,6 +73,18 @@ class TestScaraDriver(unittest.TestCase):
 
         res = self._call(SetBool, "/scara_driver/grip", SetBool.Request(data=True))
         self.assertTrue(res.success, res.message)
+
+        jaw = self.node.create_publisher(Float64, "/scara_driver/jaw", 10)
+        self.assertTrue(self._spin_until(lambda: jaw.get_subscription_count() > 0, 10.0))
+        errors = []
+        self.node.create_subscription(String, "/scara_driver/last_error",
+                                      lambda msg: errors.append(msg.data), 10)
+        self._spin_until(lambda: False, 1.0)      # polaczenie subskrypcji
+        jaw.publish(Float64(data=0.02))
+        jaw.publish(Float64(data=0.05))           # poza zakresem -> last_error
+        self.assertTrue(self._spin_until(lambda: errors, 5.0))
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("JOINT_LIMIT", errors[0])
 
         pub = self.node.create_publisher(Point, "/scara_driver/move_to", 10)
         target = Point(x=0.15, y=0.05, z=0.01)

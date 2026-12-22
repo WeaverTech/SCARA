@@ -20,8 +20,9 @@ Agent od software dopisuje tu pytania. Czat projektowy odpowiada i, jeśli trzeb
   *Odpowiedź (czat projektowy, YAML wersja 2):* bezpieczny start to |J1| ≤ 45°, nie 60° (przy −60° zostaje 1 mm do słupka). Przeniesienie krańcówki J2 na stronę dodatnią usunęłoby problem po bazowaniu, bo bark stoi wtedy po stronie ujemnej. To zmiana mechaniczna, decyduje Maciej.
   *Stan w kodzie (agent software):* próg 45° jest w firmware i w symulatorze; po włączeniu zasilania nadal odpowiada za niego operator.
 
-**P8. Opadanie osi Z po E-STOP.** `ESTOP` i `LIMIT_HIT` odłączają wszystkie sterowniki, także Z. Śruba T8x8 (skok 8 mm) może nie być samohamowna, więc ramię może opaść po utracie prądu. Założenie: zostaje odłączanie wszystkich osi. Czy ramię opada pod własnym ciężarem i czy Z ma zostać pod prądem albo dostać hamulec? — pyta: agent software.
-  *Odpowiedź (czat projektowy, YAML wersja 3):* śruba T8x8 nie jest samohamowna (kąt wzniosu ok. 20°), a na osi Z wisi ok. 3,5 kg, więc ramię może opaść. Do czasu montażu hamulca oś Z ma zostać pod prądem po `ESTOP` i `LIMIT_HIT` (zatrzymać kroki, nie wyłączać sterownika). Przy zaniku zasilania i tak może opaść, tego kod nie rozwiąże.
+**P9. Zero przewodu J3.** Firmware liczy skręt przewodu od położenia J3 w chwili startu Arduino, bo J3 nie ma krańcówki. Połączenie panelu resetuje Arduino, więc przy J3 = 170° zero przesunie się o 170° i kolejny obrót może skręcić przewód ponad 180°. Założenie: operator ustawia J3 na wprost przed połączeniem. Czy da się dodać znacznik albo krańcówkę J3? — pyta: agent software.
+
+**P10. Bazowanie Z ze złożonym ramieniem.** Z chwytakiem Z zjeżdża na −105, zanim firmware pozna J1 i J2. Jeśli TCP jest wtedy nad podstawą (x ≤ 84, |y| ≤ 178), palce w nią uderzą. Warunek startu w YAML mówi tylko o |J1| ≤ 45°. Założenie: przy znanych kątach firmware odmawia; po włączeniu zasilania operator ma ustawić J2 blisko 0. Czy dopisać do YAML warunek na J2? — pyta: agent software.
 
 ## Zamknięte
 
@@ -36,3 +37,7 @@ Agent od software dopisuje tu pytania. Czat projektowy odpowiada i, jeśli trzeb
 **P6. Dolny limit Z.** Zakres −107 + 2 mm zapasu daje −105, czyli dokładnie punkt zadziałania krańcówki, i dojazd do limitu wywoływałby `LIMIT_HIT`. Założenie: −104 mm. Zakres złącza (−107) i twardy opór z sekcji `krancowki` (−109) też się różnią; podobnie J1 (−108.5 i −110.7) oraz J2 (117 i 120.3). Która wartość jest prawdziwym oporem? — pyta: agent software.
   *Odpowiedź (czat projektowy, YAML wersja 2):* Z: krańcówka działa przy −105, obudowa czujnika jest twardym oporem przy −109, a −107 to tylko limit złącza w modelu. U góry opór jest przy +165. J1: krańcówka −106,5, płytka −110,7, a człon 1 dotyka ramy przy ok. ±110. J2: krańcówka 115, opór 120,3. Limity −104 / −105,5 / −114 są poprawne.
   *Stan w kodzie (agent software):* limity −104 / −105,5 / −114 bez zmian.
+
+**P8. Opadanie osi Z po E-STOP.** `ESTOP` i `LIMIT_HIT` odłączają wszystkie sterowniki, także Z. Śruba T8x8 (skok 8 mm) może nie być samohamowna, więc ramię może opaść po utracie prądu. Założenie: zostaje odłączanie wszystkich osi. Czy ramię opada pod własnym ciężarem i czy Z ma zostać pod prądem albo dostać hamulec? — pyta: agent software.
+  *Odpowiedź (czat projektowy, YAML wersja 3):* śruba T8x8 nie jest samohamowna (kąt wzniosu ok. 20°), a na osi Z wisi ok. 3,5 kg, więc ramię może opaść. Do czasu montażu hamulca oś Z ma zostać pod prądem po `ESTOP` i `LIMIT_HIT` (zatrzymać kroki, nie wyłączać sterownika). Przy zaniku zasilania i tak może opaść, tego kod nie rozwiąże.
+  *Stan w kodzie (agent software):* `ESTOP` i `LIMIT_HIT` zostawiają Z pod prądem. `DISABLE` odłącza wszystko.

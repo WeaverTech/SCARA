@@ -24,7 +24,7 @@ setup(
     zip_safe=True,
     maintainer="WeaverTech",
     maintainer_email="noreply@users.noreply.github.com",
-    description="ROS 2 driver for the SCARA arm (SCARA-FW 2.2 serial protocol)",
+    description="ROS 2 driver for the SCARA arm (SCARA-FW 2.3 serial protocol)",
     license="MIT",
     entry_points={
         "console_scripts": [

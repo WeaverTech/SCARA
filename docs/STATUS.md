@@ -1,6 +1,6 @@
 # Stan projektu
 
-Data opisu: 2026-12-22. Źródła: [`config/geometria_robota.yaml`](../config/geometria_robota.yaml) (wersja 2, model Fusion `SCARA_FRAME_V3` v14) i kod w repo.
+Data opisu: 2026-12-22. Źródła: [`config/geometria_robota.yaml`](../config/geometria_robota.yaml) (wersja 4, model Fusion `SCARA_FRAME_V3` v24) i kod w repo.
 
 **Kod opisuje nową mechanikę (V3), a jej liczby pochodzą z modelu. Nic nie jest zmierzone, a robot nie był jeszcze uruchamiany z tymi wartościami.** Starsze maszyny (`cad/v1/`, propozycja `cad/v2/`) zostają jako historia.
 
@@ -10,7 +10,7 @@ Data opisu: 2026-12-22. Źródła: [`config/geometria_robota.yaml`](../config/ge
 | --- | --- | --- |
 | Mechanika V3 (obowiązuje) | Oś Z na trzech wałkach ze śrubą T8x8, bark J1 na przekładni cykloidalnej, **łokieć J2 i efektor J3 na paskach GT2 60/16 (3.75:1)**. Zaprojektowana, niezbudowana: ramię J1–J3 wydrukowane wcześniej, wózek Z v14 do druku. | `config/geometria_robota.yaml`, `docs/GEOMETRIA.md` |
 | Mechanika v1 (poprzednia) | Model Fusion: rama 2020, dwa wałki 8 mm, pasek GT2, dwie przekładnie cykloidalne, trzy NEMA 17 na ramieniu, silnik Z na szczycie wieży. | `cad/v1/SCARA.step`, `cad/v1/ramie.step`, `cad/v1/renders/` |
-| Firmware | SCARA-FW 2.2. IK w płaszczyźnie, homing Z → J2 → J2 na 0 → J1, odrzucanie ruchów w strefie kolizji J1–J2, `SETHOME` / `JOGR` bez krańcówek, `SPEED`, gripper SG90. | `src/main/` |
+| Firmware | SCARA-FW 2.3. IK w płaszczyźnie, homing Z → J2 → J2 na 0 → J1, odrzucanie ruchów w strefie kolizji J1–J2, `SETHOME` / `JOGR` bez krańcówek, `SPEED`, chwytak (serwo MG90S). | `src/main/` |
 | Panel | Teach pendant w przeglądarce, punkty, programy, interpolacja liniowa, widok 2D i 3D (siatki `cad/v3`), port `sim`. | `webapp/` |
 | Klient | Ten sam protokół, bez GUI. | `host/scara_client.py` |
 | Symulacja | FK/IK i URDF. Stałe Pythona wczytywane z YAML (`webapp/backend/geometry.py`), URDF pilnowany testem. | `sim/` |
@@ -37,9 +37,19 @@ Kąty w konwencji firmware: J1 i J2 dodatnie przeciwnie do ruchu wskazówek zega
 | Strefa kolumny dla TCP | koło R 109 mm wokół śruby (−148, 0) | założenie (P3) |
 | Prędkość J2 | ok. 32°/s, jak przed zmianą przełożenia | założenie (P4) |
 | Piny krok/kierunek/enable | Z 22/23/24, J1 26/27/28, J2 30/31/32, TOOL 34/35/36 | bez zmian, schemat: `docs/WIRING.md` |
-| Wersja firmware | `SCARA-FW 2.2` | format protokołu bez zmian |
+| Wersja firmware | `SCARA-FW 2.3` | doszły `JAW`, `TWIST` i `GRIPPER=` w odpowiedziach |
 
 Ruch, który wszedłby w strefę kolizji, jest odrzucany w całości z `ERR EXCLUSION_ZONE`. Osie nie są zsynchronizowane, więc firmware sprawdza najgorszą kombinację kątów między startem a celem. Część bezpiecznych ruchów trzeba przez to rozbić na dwa, np. po homingu (J1 = −102°) najpierw odjechać barkiem.
+
+**Chwytak A nie jest jeszcze wydrukowany**, więc `GRIPPER_MOUNTED` w `config.h` ma wartość 0. Po założeniu ustaw 1 i wgraj firmware, zanim ruszysz robotem. Zmienia to:
+
+- limity J2 po stronie ramy na tabelę `narzedzie.limit_J2_deg` (np. 89° zamiast 93° przy \|J1\| = 90°),
+- przy Z < −88 mm zakaz TCP w prostokącie x ≤ 84, \|y\| ≤ 178 mm, sprawdzany dla całego ruchu,
+- bazowanie: Z → Z na 0 → J2 → J2 na 0 → J1.
+
+Kąt zera i kierunek serwa (`JAW_SERVO_CLOSED_DEG`, `JAW_SERVO_DIR`) trzeba ustawić na robocie. J3 nie skręca przewodu o więcej niż 180° od położenia, w którym stało przy starcie Arduino (P9).
+
+`ESTOP` i `LIMIT_HIT` odłączają J1, J2 i TOOL, a Z zostaje pod prądem, żeby ramię nie opadło. `DISABLE` i zanik zasilania nadal odłączają Z.
 
 `STOP` i `ESTOP` działają w trakcie ruchu, programu, ruchu liniowego i homingu (sprawdzone na symulatorze i na `main.ino` uruchomionym na PC, nie na robocie). To zatrzymanie programowe: nie działa, gdy zawiesi się komputer, USB albo Arduino, więc nie zastępuje wyłącznika zasilania 24 V.
 

@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from . import kinematics_mm as kin
 from .geometry import GEOMETRY
 from .models import (CartesianJogRequest, ConnectRequest, GripRequest, HomeRequest,
-                     JogRelativeRequest, JogRequest, MoveRequest, Point,
+                     JawRequest, JogRelativeRequest, JogRequest, MoveRequest, Point,
                      Program, RawCommandRequest, SetHomeRequest, SpeedRequest)
 from .robot_manager import RobotError, RobotManager
 from .storage import Storage
@@ -177,7 +177,7 @@ def api_sethome(req: SetHomeRequest):
 
 @app.post("/api/move")
 def api_move(req: MoveRequest):
-    err = kin.validate_point(req.x, req.y, req.elbow_up)
+    err = kin.validate_point(req.x, req.y, req.elbow_up, manager.tool_mounted, req.z)
     if err is not None:
         raise HTTPException(status_code=409,
                             detail={"code": err, "message": "punkt nieosiagalny"})
@@ -206,6 +206,12 @@ def api_speed(req: SpeedRequest):
 @app.post("/api/grip")
 def api_grip(req: GripRequest):
     _robot_call(manager.set_grip, req.closed)
+    return {"ok": True}
+
+
+@app.post("/api/jaw")
+def api_jaw(req: JawRequest):
+    _robot_call(manager.set_jaw, req.spread)
     return {"ok": True}
 
 
@@ -243,6 +249,7 @@ def api_geometry():
                     "z": kin.Z_HOME_POS_MM},
         "home_j2": kin.J2_HOME_POS_DEG,
         "tip_z": GEOMETRY.tip_z_mm,
+        "jaw_max": kin.JAW_MAX_SPREAD_MM,
     }
 
 
@@ -265,7 +272,7 @@ def api_ik(x: float, y: float, elbow_up: bool = True):
     j1, j2 = ik
     ok = (kin.joints_within_limits(j1, j2)
           and not kin.in_column_exclusion(x, y)
-          and not kin.in_collision_zone(j1, j2))
+          and not kin.in_collision_zone(j1, j2, manager.tool_mounted))
     return {"reachable": ok, "j1": j1, "j2": j2}
 
 
@@ -277,7 +284,8 @@ def api_points():
 
 @app.post("/api/points")
 def api_save_point(point: Point):
-    err = kin.validate_point(point.x, point.y, point.elbow_up)
+    err = kin.validate_point(point.x, point.y, point.elbow_up, manager.tool_mounted,
+                             point.z)
     if err is not None:
         raise HTTPException(status_code=409,
                             detail={"code": err, "message": "punkt nieosiagalny"})
