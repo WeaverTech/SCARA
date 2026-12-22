@@ -1,6 +1,6 @@
 # SCARA - kompletny schemat okablowania
 
-Okablowanie dla firmware **SCARA-FW 2.3** (`src/main/config.h`).
+Okablowanie dla firmware **SCARA-FW 2.4** (`src/main/config.h`).
 Kontroler: Arduino Mega 2560, 4x sterownik TB6600, 4x NEMA 17,
 serwo MG90S (gripper), opcjonalnie 3 krancowki optyczne.
 

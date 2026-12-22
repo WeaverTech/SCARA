@@ -29,13 +29,33 @@ struct SerialStub {
   void begin(long) {}
   int available();
   int read() { char c = rx.front(); rx.pop_front(); return c; }
-  void print(const char* s) { fputs(s, stdout); }
+  // Bufor nadawczy Mega: 63 znaki, 115200 baud = 11.52 znaku/ms. Pelny bufor
+  // zatrzymuje program, a z nim kroki - stallMs liczy ten czas.
+  double tx = 0, stallMs = 0;
+  std::string line;
+  int availableForWrite() { return (int)(63 - tx); }
+  void drain(double ms) { tx = std::fmax(0.0, tx - ms * 11.52); }
+  void print(const char* s) {
+    // Cala linia naraz: zdarzenia modelu ("#...") nie wchodza w jej srodek.
+    line += s;
+    if (line.back() == '\n') {
+      fputs(line.c_str(), stdout);
+      line.clear();
+    }
+    const double over = tx + strlen(s) - 63;
+    if (over > 0) stallMs += over / 11.52;
+    tx = std::fmin(63.0, tx + strlen(s));
+  }
   void print(const __FlashStringHelper* s) { print(reinterpret_cast<const char*>(s)); }
-  void print(int v) { printf("%d", v); }
-  void print(double v, int digits) { printf("%.*f", digits, v); }
-  template <class T> void println(T v) { print(v); puts(""); }
-  void println() { puts(""); }
-  void println(double v, int digits) { print(v, digits); puts(""); }
+  void print(int v) { print(std::to_string(v).c_str()); }
+  void print(double v, int digits) {
+    char b[32];
+    snprintf(b, sizeof b, "%.*f", digits, v);
+    print(b);
+  }
+  template <class T> void println(T v) { print(v); print("\n"); }
+  void println() { print("\n"); }
+  void println(double v, int digits) { print(v, digits); print("\n"); }
 };
 extern SerialStub Serial;
 

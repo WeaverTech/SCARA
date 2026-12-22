@@ -33,6 +33,8 @@ from .transport import J2_SETHOME_ALL_DEG, list_serial_ports
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 MODEL_DIR = Path(__file__).resolve().parents[2] / GEOMETRY.model_dir
+# Chwytak (cad/v3/model.json: narzedzie), rysowany tylko, gdy jest zalozony.
+GRIPPER_PARTS = ("chwytak_korpus", "chwytak_szczeka_a", "chwytak_szczeka_b")
 
 # Windows bierze typy z rejestru i .js bywa tam "text/plain" - przegladarka
 # odrzuca wtedy moduly (widok 3D).
@@ -248,7 +250,7 @@ def api_geometry():
         "sethome": {"j1": kin.J1_HOME_POS_DEG, "j2": J2_SETHOME_ALL_DEG,
                     "z": kin.Z_HOME_POS_MM},
         "home_j2": kin.J2_HOME_POS_DEG,
-        "tip_z": GEOMETRY.tip_z_mm,
+        "tip_z": GEOMETRY.tip_z_mm, "tool_tip_z": GEOMETRY.tool_tcp_z_mm,
         "jaw_max": kin.JAW_MAX_SPREAD_MM,
     }
 
@@ -257,7 +259,7 @@ def api_geometry():
 def api_model3d(part: str):
     """Siatka czesci robota wprost z cad/v3 (bez kopii w webapp)."""
     path = MODEL_DIR / "glb" / f"{part}.glb"
-    if part not in GEOMETRY.model_parts or not path.is_file():
+    if part not in GEOMETRY.model_parts + GRIPPER_PARTS or not path.is_file():
         raise HTTPException(status_code=404, detail=f"brak siatki 3D: {part}")
     # no-cache: przegladarka pyta o zmiany, wiec nowy model widac od razu.
     return FileResponse(path, media_type="model/gltf-binary",

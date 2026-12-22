@@ -32,7 +32,7 @@ Robot SCARA na profilach aluminiowych 2020, z przekładnią cykloidalną na bark
 ## Mapa katalogów
 
 ```text
-src/main/     firmware Arduino (config.h + main.ino), SCARA-FW 2.3
+src/main/     firmware Arduino (config.h + main.ino), SCARA-FW 2.4
 webapp/       teach pendant: FastAPI + przeglądarka, jog, punkty, programy
 host/         cienki klient szeregowy (pyserial)
 sim/          kinematyka, URDF, testy, symulacja PyBullet
@@ -65,6 +65,6 @@ Szczegóły protokołu (`PING`, `MOVE`, `JOG`, `SETHOME`, `GRIP`) są w [`host/R
 
 ## Stan w jednym akapicie
 
-Kod opisuje mechanikę V3 z modelu Fusion: oś Z na trzech wałkach i śrubie T8x8, bark na przekładni cykloidalnej, łokieć i efektor na paskach 60/16. Wartości są z modelu, niezmierzone, a robot nie był z nimi uruchamiany. Firmware 2.3 umie jechać po kinematyce odwrotnej, homować (albo przyjąć pozycję ręcznie przez `SETHOME`) i gada z panelem webowym. `cad/v1/` i `cad/v2/` to wcześniejsza maszyna i wcześniejsza propozycja osi Z.
+Kod opisuje mechanikę V3 z modelu Fusion: oś Z na trzech wałkach i śrubie T8x8, bark na przekładni cykloidalnej, łokieć i efektor na paskach 60/16. Wartości są z modelu, niezmierzone, a robot nie był z nimi uruchamiany. Firmware 2.4 umie jechać po kinematyce odwrotnej, homować (albo przyjąć pozycję ręcznie przez `SETHOME`) i gada z panelem webowym. `cad/v1/` i `cad/v2/` to wcześniejsza maszyna i wcześniejsza propozycja osi Z.
 
 ![Propozycja v2](cad/v2/renders/v2_enclosed_iso.png)

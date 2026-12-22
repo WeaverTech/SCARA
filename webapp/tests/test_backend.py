@@ -1,5 +1,6 @@
 """Testy backendu: kinematyka mm, interpolacja, storage, symulator, runner."""
 
+import math
 import sys
 import time
 from pathlib import Path
@@ -49,6 +50,32 @@ def test_linear_path_segments():
         fx, fy = kin.forward(seg.j1, seg.j2)
         assert fx == pytest.approx(seg.x, abs=1e-6)
         assert fy == pytest.approx(seg.y, abs=1e-6)
+
+
+@pytest.mark.parametrize("a, b, up", [((200, -50), (200, 50), True), ((150, 0), (250, 0), True),
+                                      ((150, 80), (180, -90), False), ((150, 100), (90, 180), True)])
+def test_linear_path_merges_within_tolerance(a, b, up):
+    """Mniej postojow, a tor (osie prowadzone wspolnie) dalej przy prostej."""
+    start = kin.inverse(*a, up)
+    fine = linear_path(*a, *b, elbow_up=up)
+    merged = linear_path(*a, *b, elbow_up=up, start_joints=start)
+    assert len(merged) <= len(fine) / 3
+    assert (merged[-1].x, merged[-1].y) == pytest.approx(b)
+    length, prev = math.dist(a, b), start
+    for seg in merged:
+        for k in range(101):
+            x, y = kin.forward(prev[0] + (seg.j1 - prev[0]) * k / 100,
+                               prev[1] + (seg.j2 - prev[1]) * k / 100)
+            off = abs((x - a[0]) * (b[1] - a[1]) - (y - a[1]) * (b[0] - a[0])) / length
+            assert off < 0.25
+        prev = (seg.j1, seg.j2)
+
+
+def test_simulator_axes_finish_together():
+    sim = SimulatedTransport()
+    sim.homed = True
+    sim.write_line("MOVE X150 Y100 Z5 T10")
+    assert len({a.duration for a in (sim.j1, sim.j2, sim.z, sim.tool)}) == 1
 
 
 def test_linear_path_z_interpolation():
@@ -380,7 +407,7 @@ def test_connect_retries_ping_after_bootloader_swallow(tmp_path, monkeypatch):
                     return  # bootloader polknal pierwszy PING
                 self.replies.append("OK PONG")
             elif line == "VERSION":
-                self.replies.append("OK SCARA-FW 2.3")
+                self.replies.append("OK SCARA-FW 2.4")
             elif line == "STATUS":
                 self.replies.append(
                     "OK STATE=IDLE HOMED=0 X=0 Y=0 Z=0 "
@@ -458,13 +485,13 @@ def test_connect_waits_for_ready_before_poller(tmp_path, monkeypatch):
             # READY dopiero po 0.25 s (symulacja bootloadera Mega).
             if time.monotonic() - self.t0 >= 0.25 and not getattr(self, "_sent", False):
                 self._sent = True
-                return "READY SCARA-FW 2.3"
+                return "READY SCARA-FW 2.4"
             if self.cmds:
                 cmd = self.cmds.pop(0)
                 if cmd == "PING":
                     return "OK PONG"
                 if cmd == "VERSION":
-                    return "OK SCARA-FW 2.3"
+                    return "OK SCARA-FW 2.4"
                 if cmd == "STATUS":
                     return ("OK STATE=IDLE HOMED=0 X=0 Y=0 Z=0 "
                             "J1=0 J2=0 TOOL=0 SPEED=100 GRIP=0")

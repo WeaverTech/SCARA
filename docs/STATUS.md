@@ -10,7 +10,7 @@ Data opisu: 2026-12-22. Źródła: [`config/geometria_robota.yaml`](../config/ge
 | --- | --- | --- |
 | Mechanika V3 (obowiązuje) | Oś Z na trzech wałkach ze śrubą T8x8, bark J1 na przekładni cykloidalnej, **łokieć J2 i efektor J3 na paskach GT2 60/16 (3.75:1)**. Zaprojektowana, niezbudowana: ramię J1–J3 wydrukowane wcześniej, wózek Z v14 do druku. | `config/geometria_robota.yaml`, `docs/GEOMETRIA.md` |
 | Mechanika v1 (poprzednia) | Model Fusion: rama 2020, dwa wałki 8 mm, pasek GT2, dwie przekładnie cykloidalne, trzy NEMA 17 na ramieniu, silnik Z na szczycie wieży. | `cad/v1/SCARA.step`, `cad/v1/ramie.step`, `cad/v1/renders/` |
-| Firmware | SCARA-FW 2.3. IK w płaszczyźnie, homing Z → J2 → J2 na 0 → J1, odrzucanie ruchów w strefie kolizji J1–J2, `SETHOME` / `JOGR` bez krańcówek, `SPEED`, chwytak (serwo MG90S). | `src/main/` |
+| Firmware | SCARA-FW 2.4. IK w płaszczyźnie, homing Z → J2 → J2 na 0 → J1, odrzucanie ruchów w strefie kolizji J1–J2, `SETHOME` / `JOGR` bez krańcówek, `SPEED`, chwytak (serwo MG90S). | `src/main/` |
 | Panel | Teach pendant w przeglądarce, punkty, programy, interpolacja liniowa, widok 2D i 3D (siatki `cad/v3`), port `sim`. | `webapp/` |
 | Klient | Ten sam protokół, bez GUI. | `host/scara_client.py` |
 | Symulacja | FK/IK i URDF. Stałe Pythona wczytywane z YAML (`webapp/backend/geometry.py`), URDF pilnowany testem. | `sim/` |
@@ -37,9 +37,9 @@ Kąty w konwencji firmware: J1 i J2 dodatnie przeciwnie do ruchu wskazówek zega
 | Strefa kolumny dla TCP | koło R 109 mm wokół śruby (−148, 0) | założenie (P3) |
 | Prędkość J2 | ok. 32°/s, jak przed zmianą przełożenia | założenie (P4) |
 | Piny krok/kierunek/enable | Z 22/23/24, J1 26/27/28, J2 30/31/32, TOOL 34/35/36 | bez zmian, schemat: `docs/WIRING.md` |
-| Wersja firmware | `SCARA-FW 2.3` | doszły `JAW`, `TWIST` i `GRIPPER=` w odpowiedziach |
+| Wersja firmware | `SCARA-FW 2.4` | doszły `JAW`, `TWIST` i `GRIPPER=` w odpowiedziach |
 
-Ruch, który wszedłby w strefę kolizji, jest odrzucany w całości z `ERR EXCLUSION_ZONE`. Osie nie są zsynchronizowane, więc firmware sprawdza najgorszą kombinację kątów między startem a celem. Część bezpiecznych ruchów trzeba przez to rozbić na dwa, np. po homingu (J1 = −102°) najpierw odjechać barkiem.
+Ruch, który wszedłby w strefę kolizji, jest odrzucany w całości z `ERR EXCLUSION_ZONE`. Osie ruszają i kończą razem, ale firmware z ostrożności i tak sprawdza najgorszą kombinację kątów między startem a celem (np. gdy silnik zgubi kroki). Część bezpiecznych ruchów trzeba przez to rozbić na dwa, np. po homingu (J1 = −102°) najpierw odjechać barkiem.
 
 **Chwytak A nie jest jeszcze wydrukowany**, więc `GRIPPER_MOUNTED` w `config.h` ma wartość 0. Po założeniu ustaw 1 i wgraj firmware, zanim ruszysz robotem. Zmienia to:
 

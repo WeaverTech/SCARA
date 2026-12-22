@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 StepType = Literal[
     "move_joint",    # ruch typu joint do punktu (kazda os niezaleznie)
     "move_linear",   # ruch liniowy TCP do punktu (interpolacja XY+Z)
+    "move_over",     # do punktu z gory: Z do value [mm], przejazd, opuszczenie
     "move_z",        # os Z do wysokosci [mm]
     "tool",          # efektor do kata [deg]
     "grip",          # chwytak: value 0 = calkiem otwarty, 1 = zamkniety
@@ -30,8 +31,8 @@ class Point(BaseModel):
 
 class Step(BaseModel):
     type: StepType
-    point: Optional[str] = None    # nazwa punktu (move_joint / move_linear)
-    value: Optional[float] = None  # move_z: mm, tool: deg, grip: 0/1, jaw: mm, wait: s
+    point: Optional[str] = None    # nazwa punktu (move_joint / move_linear / move_over)
+    value: Optional[float] = None  # move_z, move_over: mm, tool: deg, grip: 0/1, jaw: mm, wait: s
 
 
 class Program(BaseModel):

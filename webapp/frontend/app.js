@@ -309,6 +309,7 @@ $("btn-estop").onclick = () => guarded(async () => {
   await api("/api/estop", "POST");
   toast("E-STOP: silniki J1, J2, TOOL odłączone, Z trzyma. Wymagany HOME");
 });
+$("btn-ready").onclick = () => guarded(() => api("/api/jog", "POST", { axis: "J1", value: 0 }));
 $("btn-enable").onclick = () => guarded(async () => {
   await api("/api/enable", "POST");
   toast("Silniki załączone — pozycja nadal wymaga HOME", true);
@@ -353,7 +354,10 @@ async function loadPoints() {
     gol.onclick = () => guarded(() => api(`/api/points/${encodeURIComponent(p.name)}/goto?linear=true`, "POST"));
     const del = document.createElement("button");
     del.textContent = "✕";
-    del.onclick = () => guarded(() => api(`/api/points/${encodeURIComponent(p.name)}`, "DELETE"));
+    del.onclick = () => guarded(async () => {
+      if (!confirm(`Usunąć punkt "${p.name}"${usedIn(p.name)}?`)) return;
+      await api(`/api/points/${encodeURIComponent(p.name)}`, "DELETE");
+    });
     li.append(go, gol, del);
     list.appendChild(li);
   });
@@ -364,15 +368,26 @@ async function loadPoints() {
 $("btn-teach").onclick = () => guarded(async () => {
   const name = $("teach-name").value.trim();
   if (!name) throw new Error("podaj nazwę punktu");
+  if (points.some(p => p.name === name)
+      && !confirm(`Punkt "${name}" już istnieje${usedIn(name)}. Nadpisać bieżącą pozycją?`)) return;
   await api(`/api/points/teach/${encodeURIComponent(name)}`, "POST");
   $("teach-name").value = "";
   toast(`Punkt "${name}" zapisany`, true);
 });
 
 // -------------------------------------------------------------- programy
+let editedProgram = null;  // program wczytany do edytora albo ostatnio zapisany
+
+function usedIn(point) {
+  const names = (window._programs || [])
+    .filter(p => p.steps.some(s => s.point === point)).map(p => p.name);
+  return names.length ? ` (używany w programach: ${names.join(", ")})` : "";
+}
+
 const STEP_LABELS = {
   move_joint: p => `Ruch do "${p.point}" (joint)`,
   move_linear: p => `Ruch liniowy do "${p.point}"`,
+  move_over: p => `Z góry do "${p.point}" (przejazd Z ${p.value} mm)`,
   move_z: p => `Z do ${p.value} mm`,
   tool: p => `TOOL do ${p.value}°`,
   grip: p => p.value ? "Chwytak: zamknij" : "Chwytak: otwórz",
@@ -392,8 +407,8 @@ function updateStepPointSelect() {
 
 $("step-type").onchange = () => {
   const t = $("step-type").value;
-  $("step-point").style.display = (t === "move_joint" || t === "move_linear") ? "" : "none";
-  $("step-value").style.display = ["move_z", "tool", "wait", "jaw"].includes(t) ? "" : "none";
+  $("step-point").style.display = t.startsWith("move_") && t !== "move_z" ? "" : "none";
+  $("step-value").style.display = ["move_z", "move_over", "tool", "wait", "jaw"].includes(t) ? "" : "none";
 };
 
 $("btn-add-step").onclick = () => {
@@ -401,7 +416,8 @@ $("btn-add-step").onclick = () => {
   const step = { type: t, point: null, value: null };
   if (t === "grip_close") { step.type = "grip"; step.value = 1; }
   else if (t === "grip_open") { step.type = "grip"; step.value = 0; }
-  else if (t === "move_joint" || t === "move_linear") {
+  else if (t.startsWith("move_") && t !== "move_z") {
+    if (t === "move_over") step.value = parseFloat($("step-value").value || "0");
     step.point = $("step-point").value;
     if (!step.point) { toast("najpierw zapisz jakiś punkt (Teach)"); return; }
   } else {
@@ -440,10 +456,14 @@ $("btn-save-prog").onclick = () => guarded(async () => {
   const name = $("prog-name").value.trim();
   if (!name) throw new Error("podaj nazwę programu");
   if (editorSteps.length === 0) throw new Error("program nie ma kroków");
+  // Zapis programu wczytanego do edycji jest zamierzony i nie wymaga pytania.
+  if (name !== editedProgram && (window._programs || []).some(p => p.name === name)
+      && !confirm(`Program "${name}" już istnieje. Nadpisać?`)) return;
   await api("/api/programs", "POST", {
     name, steps: editorSteps,
     repeat: parseInt($("prog-repeat").value || "1"),
   });
+  editedProgram = name;
   toast(`Program "${name}" zapisany`, true);
 });
 
@@ -465,6 +485,7 @@ async function loadPrograms() {
 $("btn-load-prog").onclick = () => {
   const prog = (window._programs || []).find(p => p.name === $("prog-select").value);
   if (!prog) return;
+  editedProgram = prog.name;
   $("prog-name").value = prog.name;
   $("prog-repeat").value = prog.repeat;
   editorSteps = JSON.parse(JSON.stringify(prog.steps));
@@ -473,7 +494,7 @@ $("btn-load-prog").onclick = () => {
 
 $("btn-del-prog").onclick = () => guarded(async () => {
   const name = $("prog-select").value;
-  if (!name) return;
+  if (!name || !confirm(`Usunąć program "${name}"?`)) return;
   await api(`/api/programs/${encodeURIComponent(name)}`, "DELETE");
 });
 

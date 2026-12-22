@@ -146,6 +146,9 @@ input[type=range] { accent-color: var(--accent); }
     <button id="btn-enable" style="width:100%;margin-bottom:10px"
       title="Po E-STOP: załącz sterowniki, żeby odjechać jogiem. HOME robi to sam.">Załącz silniki (ENABLE)</button>
 
+    <button id="btn-ready" style="width:100%;margin-bottom:10px"
+      title="Po HOME bark stoi przy krańcówce i część ruchów jest odrzucana">Bark na wprost (J1 = 0)</button>
+
     <div><b>Jog osiowy</b></div>
     <div class="steps-select" id="joint-steps">
       <button data-step="0.1">0.1</button><button data-step="1" class="sel">1</button>
@@ -254,6 +257,7 @@ input[type=range] { accent-color: var(--accent); }
       <select id="step-type">
         <option value="move_joint">Ruch do punktu (joint)</option>
         <option value="move_linear">Ruch liniowy do punktu</option>
+        <option value="move_over">Do punktu z góry (Z przejazdu [mm])</option>
         <option value="move_z">Z do wysokości [mm]</option>
         <option value="tool">TOOL do kąta [°]</option>
         <option value="grip_close">Chwytak: zamknij</option>

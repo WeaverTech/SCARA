@@ -72,6 +72,12 @@ def firmware_tool(tmp_path_factory):
     return build(tmp_path_factory.mktemp("fw") / "fw_tool", "GRIPPER_MOUNTED=1")
 
 
+@pytest.fixture(scope="session")
+def firmware_timed(tmp_path_factory):
+    """Atrapa z czasem: osie maja predkosc i przyspieszenie."""
+    return build(tmp_path_factory.mktemp("fw") / "fw_timed", "STUB_TIMED=1")
+
+
 def run(binary, commands, start=(0, 0, 0), motor_j2=1):
     res = subprocess.run([str(binary), *map(str, start), str(motor_j2)],
                          input="\n".join(commands) + "\n",
@@ -759,5 +765,81 @@ def test_z_stays_powered_after_estop_in_homing(firmware):
 
 
 def test_version_reports_gripper(firmware, firmware_tool):
-    assert replies(run(firmware, ["VERSION"])) == ["OK SCARA-FW 2.3 GRIPPER=0"]
-    assert replies(run(firmware_tool, ["VERSION"])) == ["OK SCARA-FW 2.3 GRIPPER=1"]
+    assert replies(run(firmware, ["VERSION"])) == ["OK SCARA-FW 2.4 GRIPPER=0"]
+    assert replies(run(firmware_tool, ["VERSION"])) == ["OK SCARA-FW 2.4 GRIPPER=1"]
+
+
+# ------------------------------------------------- ruch wszystkich osi razem
+SETUP = ["SETHOME J1 0", "SETHOME J2 0", "SETHOME Z 0"]
+
+
+def timing(out):
+    return [tuple(map(float, m)) for m in
+            re.findall(r"#TIME ms=(\S+) desync=(\S+) stall=(\S+)", out)]
+
+
+def test_axes_start_and_finish_together(firmware_timed):
+    moves = ["MOVE X150 Y100 Z20 T90", "MOVE X200 Y-50 Z18 T85", "MOVE X120 Y130 Z60 T0"]
+    out = run(firmware_timed, SETUP + moves)
+    assert all(x.startswith("OK") for x in replies(out))
+    for (_, desync, _), cmd in list(zip(timing(out), SETUP + moves))[3:]:
+        assert desync < 0.02, cmd
+    for cmd, pos in zip(moves, positions(out)[3:]):
+        x, y = map(float, re.findall(r"[XY](\S+)", cmd)[:2])
+        assert kin.forward(*pos[:2]) == pytest.approx((x, y), abs=0.1)
+
+
+def test_coordinated_move_not_slower_than_slowest_axis(firmware_timed):
+    """Czas calego ruchu = czas najwolniejszej osi jadacej samodzielnie."""
+    x, y = kin.forward(40, 50)
+    solo = timing(run(firmware_timed, SETUP + ["JOG J1 40", "JOG J2 50", "JOG Z 20"]))[3:]
+    both = timing(run(firmware_timed, SETUP + [f"MOVE X{x:.3f} Y{y:.3f} Z20"]))[3]
+    slowest = max(t for t, _, _ in solo)
+    assert slowest * 0.99 <= both[0] <= slowest * 1.15
+
+
+@pytest.mark.parametrize("pct", [10, 50])
+def test_speed_change_keeps_axes_together(firmware_timed, pct):
+    out = run(firmware_timed, SETUP + ["MOVE X100 Y120 Z40", f"@Z=15 SPEED {pct}", "SPEED 100",
+                                       "MOVE X200 Y0 Z0"])
+    slow, _, full = timing(out)[3:]
+    assert slow[1] < 0.03 and full[1] < 0.02
+    assert slow[0] > full[0]
+
+
+def test_stop_during_coordinated_move(firmware_timed):
+    out = run(firmware_timed, SETUP + ["MOVE X100 Y120 Z40", "@Z=15 STOP", "JOG Z 0"])
+    assert "DONE" in out and replies(out)[-1] == "OK"
+
+
+def test_homing_speed_not_changed_by_previous_move(firmware_timed):
+    """Ruch skoordynowany zmniejsza przyspieszenia; HOME ma ich nie odziedziczyc."""
+    direct = timing(run(firmware_timed, SETUP + ["HOME Z"]))[3][0]
+    after = timing(run(firmware_timed, SETUP + ["MOVE X150 Y100 Z1", "JOG Z 0", "HOME Z"]))[5][0]
+    assert after == pytest.approx(direct, rel=0.01)
+
+
+def test_status_does_not_stall_steps(firmware_timed):
+    """STATUS ma ponad 100 znakow, bufor nadawczy 63: kroki nie moga na niego czekac."""
+    out = run(firmware_timed, SETUP + ["JOG J1 60", "@J1=10 STATUS", "@J1=20 STATUS",
+                                       "@J1=30 ESTOP"])
+    line = next(x for x in out.splitlines() if x.startswith("OK STATE=MOVING"))
+    assert len(line) > 90
+    assert timing(out)[3][2] == 0
+    status = dict(t.split("=") for t in line.split()[1:])
+    assert kin.forward(float(status["J1"]), float(status["J2"])) == pytest.approx(
+        (float(status["X"]), float(status["Y"])), abs=0.01)
+
+
+def test_replies_stay_in_order_after_status(firmware):
+    out = run(firmware, SETUP + ["JOG J1 60", "@J1=10 STATUS", "@J1=10.1 PING",
+                                 "@J1=10.2 VERSION"])
+    got = [x for x in all_replies(out)[4:]]
+    assert [g[:8] for g in got] == ["OK STATE", "OK PONG", "ERR BUSY"]
+
+
+def test_limit_hit_message_waits_for_status_line(firmware):
+    out = run(firmware, ["JOGR J2 -50", "@J2=-114.9 STATUS"], start=(0, -100, 0))
+    lines = [x for x in out.splitlines() if x.startswith(("OK", "ERR"))]
+    assert lines[1].startswith("OK STATE") and " JAW=" in lines[1]
+    assert lines[2].startswith("ERR LIMIT_HIT osie: J2")
