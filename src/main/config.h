@@ -210,7 +210,7 @@ const CollisionRow COLLISION_TABLE[] = {  // YAML: kolizje[1].limit_J2_deg
 
 // --- KOMUNIKACJA ---
 #define SERIAL_BAUD 115200
-#define FW_VERSION "SCARA-FW 2.5"
+#define FW_VERSION "SCARA-FW 2.6"
 
 // Prototyp bez napedu lokcia: ustaw 0, aby pominac J2.
 #define ELBOW_PRESENT 1

@@ -137,3 +137,14 @@ def test_gripper_variant():
     with pytest.raises(FirmwareError) as err:
         client.command("HOME J2")            # najpierw Z, potem J2
     assert err.value.code == "NOT_HOMED"
+
+
+def test_format_move_with_orientation():
+    assert format_move(150, 20, phi_deg=45) == "MOVE X150.000 Y20.000 P45.000 E1"
+    client = LineClient(SimulatedTransport())
+    for cmd in ("SETHOME J1 0", "SETHOME J2 0", "SETHOME Z 0"):
+        client.command(cmd)
+    client.command(format_move(279, 5, phi_deg=0))
+    time.sleep(0.6)
+    st = client.status()
+    assert st.j1_deg + st.j2_deg + st.tool_deg == pytest.approx(0, abs=0.05)

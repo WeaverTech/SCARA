@@ -16,7 +16,7 @@ Osie i wysokości zmierzono z siatek wyeksportowanych z Fusion (dopasowanie okr�
 - **Baza B:** początek na osi J1, z = 0 modelu (spód słupków). X od kolumny w stronę ramienia, Y w lewo, Z w górę.
 - **Stół S:** punkt blatu pod osią J1: `x_S = x_B`, `y_S = y_B`, `z_S = z_B + 20` (blat z = −20, spód stopek).
 - **J1, J2:** dodatnio przeciwnie do zegara (CCW) z góry, `J2_fw = −J2_model`. J2 jest względne (względem członu 1).
-- **J3 (TOOL):** w firmware to kąt osi względem członu 2; `MOVE … T` ustawia go wprost, **bez kompensacji J1+J2** (`commandMove` w `main.ino`). CCW dodatnio przyjmują `sim/kinematics.py` i panel. Kierunek silnika niesprawdzony.
+- **J3 (TOOL):** w firmware to kąt osi względem członu 2; `MOVE … T` ustawia go wprost, **bez kompensacji J1+J2** (`commandMove` w `main.ino`). `MOVE … P` (od firmware 2.6) zadaje orientację `phi`, a J3 liczy firmware. CCW dodatnio przyjmują `sim/kinematics.py` i panel. Kierunek silnika niesprawdzony.
 - **Orientacja:** `phi = J1 + J2 + J3`; kierunek ruchu szczęk = `phi + 90°` (przy J3 = 0, J1 = J2 = 0 wzdłuż Y).
 - **Z:** przesunięcie względem pozycji 0 modelu; limity programowe −104 … 162 mm.
 - **E1 / elbowUp:** J2 ≥ 0 (łokieć po prawej stronie linii baza–TCP). E0: J2 ≤ 0.
@@ -165,12 +165,12 @@ Na osi Z wisi ok. 3,13 kg (YAML P8: ok. 3,5). Pominięte: paski, prowadnik łań
 ## 9. Wektory testowe i porównanie z repo
 
 `wektory_testowe.json`: L1 = 139,93, L2 = 140,0. `status_*`: `OK`, `OUT_OF_REACH`, `JOINT_LIMIT`, `EXCLUSION_ZONE`. FK o numerach z kolizją są celowe (pole `kolizja_…`).
-Przepuszczone przez kopię repo: `webapp/backend/kinematics_mm.py` i `sim/kinematics.py`: FK max różnica **6·10⁻⁵ mm**, IK **4,6·10⁻⁵°** (zaokrąglenie wektorów do 4 miejsc), statusy: 0 niezgodności. Te same wektory sprawdza CI (`tests/firmware/test_dokumentacja.py`, Python). IK w firmware C++ nie jest nimi testowana – warto dodać (tolerancja 0,01 mm / 0,01° dla float).
+Przepuszczone przez kopię repo: `webapp/backend/kinematics_mm.py` i `sim/kinematics.py`: FK max różnica **6·10⁻⁵ mm**, IK **4,6·10⁻⁵°** (zaokrąglenie wektorów do 4 miejsc), statusy: 0 niezgodności. Te same wektory sprawdza CI (`tests/firmware/test_dokumentacja.py`, Python). IK w firmware C++ jest nimi testowana od wersji 2.6 (0,01°).
 
 ## 10. Do zrobienia w software (znalezione przy okazji)
 
-1. (P12) Brak kompensacji orientacji: `MOVE` i interpolacja liniowa (`_run_linear` wysyła `tool` tylko w ostatnim odcinku) obracają narzędzie razem z J1+J2.
-2. (P13) Kierunek: jest tylko `J2_DIR_INVERTED`. Dla J1 (cykloida odwraca obrót), Z i TOOL brak stałej; sprawdzić `JOGR` przed pierwszym `HOME`.
+1. (P12, **zrobione w firmware 2.6**: `MOVE … P`, tryb w panelu) Brak kompensacji orientacji: `MOVE` i interpolacja liniowa (`_run_linear` wysyła `tool` tylko w ostatnim odcinku) obracają narzędzie razem z J1+J2.
+2. (P13, **stałe dodane**, kierunki nadal niesprawdzone) Kierunek: jest tylko `J2_DIR_INVERTED`. Dla J1 (cykloida odwraca obrót), Z i TOOL brak stałej; sprawdzić `JOGR` przed pierwszym `HOME`.
 3. (P14) `sim/scara.urdf`: wysokości są umowne (TCP przy Z=0 wychodzi 0,103 m, model: kołnierz 0,207, palce 0,092); przegub J1 leży 0,173 m od początku `world`/kolumny (0,025 + 0,148); masy jak w tabeli §8.
 4. Firmware `Z` to współrzędna osi, nie wysokość TCP – przeliczać wg §1.
 5. `ramie.promien_obudowy_przekladni_J1_mm = 80` nie odpowiada obrysowi 164 × 68 mm; w YAML oznaczone jako błędne, kod tego pola nie używa.

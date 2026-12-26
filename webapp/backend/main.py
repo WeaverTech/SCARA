@@ -220,19 +220,28 @@ def api_move(req: MoveRequest):
     if err is not None:
         raise HTTPException(status_code=409,
                             detail={"code": err, "message": "punkt nieosiagalny"})
+    phi = None
+    if req.orient == "keep":
+        phi = _robot_call(manager.current_phi)
+    elif req.orient == "phi":
+        if req.phi is None:
+            raise HTTPException(status_code=422, detail={
+                "code": "BAD_CMD", "message": "orientacja phi wymaga kata"})
+        phi = req.phi
     if req.linear:
         # Sekwencja segmentow dziala w tle; STOP i ESTOP ja przerywaja.
         _robot_call(manager.start_linear, req.x, req.y, z=req.z, tool=req.tool,
-                    elbow_up=req.elbow_up)
+                    elbow_up=req.elbow_up, phi=phi)
         return {"ok": True, "linear": True}
     joints = _robot_call(manager.move_joint, req.x, req.y, z=req.z,
-                         tool=req.tool, elbow_up=req.elbow_up)
+                         tool=req.tool, elbow_up=req.elbow_up, phi=phi)
     return {"ok": True, "joints": joints}
 
 
 @app.post("/api/jog_cartesian")
 def api_jog_cartesian(req: CartesianJogRequest):
-    joints = _robot_call(manager.jog_cartesian, req.dx, req.dy, req.straight_elbow_up)
+    joints = _robot_call(manager.jog_cartesian, req.dx, req.dy, req.straight_elbow_up,
+                         req.keep_orientation)
     return {"ok": True, "joints": joints}
 
 
@@ -362,12 +371,13 @@ def api_delete_point(name: str):
 
 
 @app.post("/api/points/{name}/goto")
-def api_goto_point(name: str, linear: bool = False):
+def api_goto_point(name: str, linear: bool = False, keep: bool = False):
     point = storage.get_point(name)
     if point is None:
         raise HTTPException(status_code=404, detail="punkt nie istnieje")
     req = MoveRequest(x=point.x, y=point.y, z=point.z, tool=point.tool,
-                      elbow_up=point.elbow_up, linear=linear)
+                      elbow_up=point.elbow_up, linear=linear,
+                      orient="keep" if keep else "joint")
     return api_move(req)
 
 

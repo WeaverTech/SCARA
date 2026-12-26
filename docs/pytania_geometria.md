@@ -28,8 +28,6 @@ Agent od software dopisuje tu pytania. Czat projektowy odpowiada i, jeśli trzeb
 
 **P11. Styk krańcówek: NC zamiast NO.** Krańcówki to mikrostyki typu Ender 3 (2 przewody), zwykle podłączane jako NC: wciśnięta = stan HIGH. `LIMIT_ACTIVE_STATE` ma dziś LOW. Zalecenie: NC i HIGH, bo przerwany przewód zatrzymuje wtedy ruch. Zmiana stałej wystarczy w firmware, ale `tests/firmware/host_main.cpp` ma „wciśnięta = LOW” na sztywno. Przerwanie reaguje tylko na zbocze, więc przewód przerwany przed startem nie zostanie zgłoszony aż do `HOME`: potrzebne jest sprawdzenie poziomu przed ruchem. **Nie zmieniać, dopóki Maciej nie zmierzy styków** (`WIRING.md`, pkt 5). — zadaje: czat projektowy.
 
-**P12. Orientacja narzędzia.** `MOVE … T` i ruch liniowy nie kompensują J1 + J2, więc chwytak obraca się razem z ramieniem. Do przenoszenia detali potrzebne jest `J3 = phi − J1 − J2` (`KINEMATYKA.md`, pkt 4), z uwzględnieniem limitu ±180° i skrętu przewodu. Propozycja: osobny tryb, żeby nie zmienić znaczenia istniejących programów. — zadaje: czat projektowy.
-
 **P13. Odwrócenie kierunku osi.** Jest tylko `J2_DIR_INVERTED`. Przekładnia cykloidalna odwraca obrót, więc kierunek J1 też jest niepewny; to samo dotyczy Z i TOOL. Propozycja: taka sama stała dla każdej osi. — zadaje: czat projektowy.
   *Stan w kodzie (agent software):* każda oś ma stałą `<OŚ>_DIR_INVERTED` w `config.h`, wszystkie 0. Zostaje sprawdzenie `JOGR` na robocie przed pierwszym `HOME`.
 
@@ -54,3 +52,6 @@ Agent od software dopisuje tu pytania. Czat projektowy odpowiada i, jeśli trzeb
 **P8. Opadanie osi Z po E-STOP.** `ESTOP` i `LIMIT_HIT` odłączają wszystkie sterowniki, także Z. Śruba T8x8 (skok 8 mm) może nie być samohamowna, więc ramię może opaść po utracie prądu. Założenie: zostaje odłączanie wszystkich osi. Czy ramię opada pod własnym ciężarem i czy Z ma zostać pod prądem albo dostać hamulec? — pyta: agent software.
   *Odpowiedź (czat projektowy, YAML wersja 3):* śruba T8x8 nie jest samohamowna (kąt wzniosu ok. 20°), a na osi Z wisi ok. 3,5 kg, więc ramię może opaść. Do czasu montażu hamulca oś Z ma zostać pod prądem po `ESTOP` i `LIMIT_HIT` (zatrzymać kroki, nie wyłączać sterownika). Przy zaniku zasilania i tak może opaść, tego kod nie rozwiąże.
   *Stan w kodzie (agent software):* `ESTOP` i `LIMIT_HIT` zostawiają Z pod prądem. `DISABLE` odłącza wszystko.
+
+**P12. Orientacja narzędzia.** `MOVE … T` i ruch liniowy nie kompensują J1 + J2, więc chwytak obraca się razem z ramieniem. Do przenoszenia detali potrzebne jest `J3 = phi − J1 − J2` (`KINEMATYKA.md`, pkt 4), z uwzględnieniem limitu ±180° i skrętu przewodu. Propozycja: osobny tryb, żeby nie zmienić znaczenia istniejących programów. — zadaje: czat projektowy.
+  *Stan w kodzie (agent software):* `MOVE … P<phi>` w firmware 2.6 (T bez zmian); w panelu tryb dla jogu XY i osobno dla każdego kroku programu. Gdy utrzymanie orientacji wymaga J3 poza ±180° albo skrętu przewodu ponad 180°, ruch jest odrzucany przed startem.

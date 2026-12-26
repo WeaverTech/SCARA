@@ -128,12 +128,16 @@ function fmt(v, digits = 1) {
   return v === undefined ? "—" : Number(v).toFixed(digits);
 }
 
+const wrap180 = a => a - 360 * Math.round(a / 360);
+
 function updateReadouts() {
   const s = robotStatus;
   $("val-j1").textContent = fmt(s.j1) + "°";
   $("val-j2").textContent = fmt(s.j2) + "°";
   $("val-z").textContent = fmt(s.z) + " mm";
   $("val-tool").textContent = fmt(s.tool) + "°";
+  $("val-phi").textContent = s.j1 === undefined ? "—"
+    : fmt(wrap180(s.j1 + s.j2 + s.tool)) + "°";
   $("val-x").textContent = fmt(s.x) + " mm";
   $("val-y").textContent = fmt(s.y) + " mm";
   $("ro-x").textContent = fmt(s.x, 2); $("ro-y").textContent = fmt(s.y, 2);
@@ -296,7 +300,8 @@ document.querySelectorAll("[data-cart]").forEach(b => b.onclick = () => guarded(
   const dx = b.dataset.cart === "x" ? cartStep * parseFloat(b.dataset.dir) : 0;
   const dy = b.dataset.cart === "y" ? cartStep * parseFloat(b.dataset.dir) : 0;
   await api("/api/jog_cartesian", "POST",
-    { dx, dy, straight_elbow_up: $("elbow-up").checked });
+    { dx, dy, straight_elbow_up: $("elbow-up").checked,
+      keep_orientation: $("keep-orientation").checked });
 }));
 
 $("btn-home").onclick = () => guarded(async () => {
@@ -352,11 +357,11 @@ async function loadPoints() {
     const go = document.createElement("button");
     go.textContent = "Go";
     go.title = "Ruch joint do punktu";
-    go.onclick = () => guarded(() => api(`/api/points/${encodeURIComponent(p.name)}/goto`, "POST"));
+    go.onclick = () => guarded(() => api(`/api/points/${encodeURIComponent(p.name)}/goto?keep=${$("keep-orientation").checked}`, "POST"));
     const gol = document.createElement("button");
     gol.textContent = "Go⎯";
     gol.title = "Ruch liniowy do punktu";
-    gol.onclick = () => guarded(() => api(`/api/points/${encodeURIComponent(p.name)}/goto?linear=true`, "POST"));
+    gol.onclick = () => guarded(() => api(`/api/points/${encodeURIComponent(p.name)}/goto?linear=true&keep=${$("keep-orientation").checked}`, "POST"));
     const del = document.createElement("button");
     del.textContent = "✕";
     del.onclick = () => guarded(async () => {
@@ -389,10 +394,16 @@ function usedIn(point) {
   return names.length ? ` (używany w programach: ${names.join(", ")})` : "";
 }
 
+function orientLabel(p) {
+  if (p.orient === "keep") return ", utrzymaj orientację";
+  if (p.orient === "phi") return p.phi == null ? ", φ z punktu" : `, φ = ${p.phi}°`;
+  return "";
+}
+
 const STEP_LABELS = {
-  move_joint: p => `Ruch do "${p.point}" (joint)`,
-  move_linear: p => `Ruch liniowy do "${p.point}"`,
-  move_over: p => `Z góry do "${p.point}" (przejazd Z ${p.value} mm)`,
+  move_joint: p => `Ruch do "${p.point}" (joint)${orientLabel(p)}`,
+  move_linear: p => `Ruch liniowy do "${p.point}"${orientLabel(p)}`,
+  move_over: p => `Z góry do "${p.point}" (przejazd Z ${p.value} mm)${orientLabel(p)}`,
   move_z: p => `Z do ${p.value} mm`,
   tool: p => `TOOL do ${p.value}°`,
   grip: p => p.value ? "Chwytak: zamknij" : "Chwytak: otwórz",
@@ -412,9 +423,14 @@ function updateStepPointSelect() {
 
 $("step-type").onchange = () => {
   const t = $("step-type").value;
-  $("step-point").style.display = t.startsWith("move_") && t !== "move_z" ? "" : "none";
+  const toPoint = t.startsWith("move_") && t !== "move_z";
+  $("step-point").style.display = toPoint ? "" : "none";
+  $("step-orient").style.display = toPoint ? "" : "none";
+  $("step-phi").style.display = toPoint && $("step-orient").value === "phi" ? "" : "none";
   $("step-value").style.display = ["move_z", "move_over", "tool", "wait", "jaw"].includes(t) ? "" : "none";
 };
+
+$("step-orient").onchange = () => $("step-type").onchange();
 
 $("btn-add-step").onclick = () => {
   let t = $("step-type").value;
@@ -425,6 +441,9 @@ $("btn-add-step").onclick = () => {
     if (t === "move_over") step.value = parseFloat($("step-value").value || "0");
     step.point = $("step-point").value;
     if (!step.point) { toast("najpierw zapisz jakiś punkt (Teach)"); return; }
+    const orient = $("step-orient").value;
+    step.orient = orient === "point" ? "phi" : orient;
+    step.phi = orient === "phi" ? parseFloat($("step-phi").value || "0") : null;
   } else {
     step.value = parseFloat($("step-value").value || "0");
   }

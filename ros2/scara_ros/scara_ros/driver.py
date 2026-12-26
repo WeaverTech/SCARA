@@ -22,10 +22,12 @@ Parametry:
   baud (int, 115200)
   rate_hz (double, 20.0)  czestotliwosc odpytywania STATUS
   elbow_up (bool, true)   konfiguracja IK dla ~/move_to
+  keep_orientation (bool, false)  ~/move_to nie obraca narzedzia razem z ramieniem
 """
 
 from __future__ import annotations
 
+import math
 import rclpy
 from geometry_msgs.msg import Point
 from rclpy.callback_groups import ReentrantCallbackGroup
@@ -57,6 +59,8 @@ class ScaraDriver(Node):
         baud = self.declare_parameter("baud", 115200).value
         rate_hz = self.declare_parameter("rate_hz", 20.0).value
         self._elbow_up = self.declare_parameter("elbow_up", True).value
+        self._keep_orientation = self.declare_parameter("keep_orientation", False).value
+        self._held_phi = None
 
         self._client = LineClient(make_transport(port, baud),
                                   on_async_error=self._report_error)
@@ -103,13 +107,24 @@ class ScaraDriver(Node):
 
     # ------------------------------------------------------------ komendy
     def _on_move_to(self, target: Point) -> None:
-        cmd = format_move(target.x * 1000.0, target.y * 1000.0, target.z * 1000.0,
-                          elbow_up=self._elbow_up)
+        cmd = ""
         try:
+            cmd = format_move(target.x * 1000.0, target.y * 1000.0, target.z * 1000.0,
+                              elbow_up=self._elbow_up,
+                              phi_deg=self._current_phi() if self._keep_orientation else None)
             reply = self._client.command(cmd)
             self.get_logger().info(f"{cmd} -> {reply}")
         except FirmwareError as exc:
             self._report_error(exc)
+
+    def _current_phi(self) -> float:
+        """Orientacja do utrzymania; ta sama, dopoki nikt nie obroci narzedzia."""
+        st = self._client.status()
+        phi = st.j1_deg + st.j2_deg + st.tool_deg
+        if (self._held_phi is None
+                or abs(math.remainder(phi - self._held_phi, 360.0)) > 0.1):
+            self._held_phi = phi
+        return self._held_phi
 
     def _on_jaw(self, msg: Float64) -> None:
         try:

@@ -1,4 +1,4 @@
-"""Protokol firmware SCARA-FW 2.5 bez zaleznosci od ROS.
+"""Protokol firmware SCARA-FW 2.6 bez zaleznosci od ROS.
 
 Ten modul nie importuje rclpy, wiec jego testy dzialaja zwyklym pytestem.
 Transport to dowolny obiekt z metodami write_line(str) i read_line(timeout)
@@ -101,12 +101,16 @@ def parse_error(line: str) -> FirmwareError:
 
 
 def format_move(x_mm: float, y_mm: float, z_mm: Optional[float] = None,
-                tool_deg: Optional[float] = None, elbow_up: bool = True) -> str:
+                tool_deg: Optional[float] = None, elbow_up: bool = True,
+                phi_deg: Optional[float] = None) -> str:
+    """phi_deg: orientacja narzedzia J1 + J2 + TOOL zamiast kata TOOL."""
     cmd = f"MOVE X{x_mm:.3f} Y{y_mm:.3f}"
     if z_mm is not None:
         cmd += f" Z{z_mm:.3f}"
     if tool_deg is not None:
         cmd += f" T{tool_deg:.3f}"
+    if phi_deg is not None:
+        cmd += f" P{phi_deg:.3f}"
     return cmd + f" E{1 if elbow_up else 0}"
 
 

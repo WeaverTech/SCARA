@@ -174,13 +174,19 @@ class ScaraClient:
         elbow_up: bool = True,
         wait: bool = True,
         timeout: float = MOTION_TIMEOUT,
+        phi: Optional[float] = None,
     ) -> Dict[str, float]:
-        """Ruch IK do punktu (mm, stopnie). Zwraca rozwiazane katy J1/J2."""
+        """Ruch IK do punktu (mm, stopnie). Zwraca rozwiazane katy J1/J2.
+
+        phi: orientacja narzedzia wzgledem podstawy (J1 + J2 + TOOL) zamiast tool.
+        """
         cmd = f"MOVE X{x:.3f} Y{y:.3f}"
         if z is not None:
             cmd += f" Z{z:.3f}"
         if tool is not None:
             cmd += f" T{tool:.3f}"
+        if phi is not None:
+            cmd += f" P{phi:.3f}"
         cmd += f" E{1 if elbow_up else 0}"
         reply = self._start_motion(cmd)
         joints = {

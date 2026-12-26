@@ -8,7 +8,7 @@ Aktualne dokumenty. Nie trzymaj tu kopii pinów ani długości ramion — piny s
 | [`GEOMETRIA.md`](GEOMETRIA.md) | Skąd biorą się liczby mechaniczne (YAML) i kto je zmienia. |
 | [`KINEMATYKA.md`](KINEMATYKA.md) | Pomiary modelu, układy, DH, FK/IK, jakobian, obszar roboczy, masy, kalibracja. |
 | [`pytania_geometria.md`](pytania_geometria.md) | Otwarte pytania o mechanikę i przyjęte założenia. |
-| [`WIRING.md`](WIRING.md) | Schemat połączeń (3 arkusze), lista przewodów, zasilanie, krańcówki, serwo, uruchomienie. Firmware 2.5. |
+| [`WIRING.md`](WIRING.md) | Schemat połączeń (3 arkusze), lista przewodów, zasilanie, krańcówki, serwo, uruchomienie. Firmware 2.6. |
 | [`BOM.md`](BOM.md) | Lista części z ilościami i źródłem każdej ilości; to samo w `bom.csv`. |
 | [`DRUK.md`](DRUK.md) | Kolejność, ustawienia i masy wydruków. |
 | [`MONTAZ.md`](MONTAZ.md) | Montaż krok po kroku z kontrolami. |

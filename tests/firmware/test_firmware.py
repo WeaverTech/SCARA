@@ -795,8 +795,8 @@ def test_z_stays_powered_after_estop_in_homing(firmware):
 
 
 def test_version_reports_gripper(firmware, firmware_tool):
-    assert replies(run(firmware, ["VERSION"])) == ["OK SCARA-FW 2.5 GRIPPER=0"]
-    assert replies(run(firmware_tool, ["VERSION"])) == ["OK SCARA-FW 2.5 GRIPPER=1"]
+    assert replies(run(firmware, ["VERSION"])) == ["OK SCARA-FW 2.6 GRIPPER=0"]
+    assert replies(run(firmware_tool, ["VERSION"])) == ["OK SCARA-FW 2.6 GRIPPER=1"]
 
 
 # ------------------------------------------------- ruch wszystkich osi razem
@@ -873,3 +873,85 @@ def test_limit_hit_message_waits_for_status_line(firmware):
     lines = [x for x in out.splitlines() if x.startswith(("OK", "ERR"))]
     assert lines[1].startswith("OK STATE") and " JAW=" in lines[1]
     assert lines[2].startswith("ERR LIMIT_HIT osie: J2")
+
+
+# ------------------------------------------------ orientacja narzedzia (P12)
+def tool_deg(out):
+    return [s[3] / kin.STEPS_PER_DEG_TOOL for s in motor_steps(out)]
+
+
+def phis(out):
+    return [j1 + j2 + t for (j1, j2, _), t in zip(positions(out), tool_deg(out))]
+
+
+def wrapped(a, b):
+    return abs((a - b + 180) % 360 - 180)
+
+
+def test_move_with_orientation(firmware):
+    """MOVE ... P<phi>: J3 = phi - J1 - J2, takze przy zmianie strony lokcia."""
+    targets = [(200, 50, 1, 0), (150, -120, 1, 0), (200, 0, 0, 0), (180, 60, 0, 90),
+               (120, 150, 1, 90), (240, 0, 1, -30)]
+    out = run(firmware, SETUP + [f"MOVE X{x} Y{y} P{phi} E{e}" for x, y, e, phi in targets])
+    for (x, y, e, phi), pos, got, t, line in zip(
+            targets, positions(out)[3:], phis(out)[3:], tool_deg(out)[3:], replies(out)[3:]):
+        assert line.startswith("OK J1=") and " TOOL=" in line
+        assert kin.forward(*pos[:2]) == pytest.approx((x, y), abs=0.1)
+        assert wrapped(got, phi) < 0.06
+        assert abs(t) <= 180.02
+
+
+def test_orientation_constant_during_move(firmware_timed):
+    """Osie jada wspolnie, wiec detal nie obraca sie takze w srodku ruchu."""
+    out = run(firmware_timed, SETUP + ["MOVE X150 Y-120 P0", "MOVE X200 Y100 P0"])
+    assert all(x.startswith("OK") for x in replies(out))
+    worst = [float(x) for x in re.findall(r"#PHI min=\S+ max=\S+ span=(\S+)", out)]
+    assert worst[4] < 0.1
+
+
+def test_orientation_rejected_instead_of_360_jump(firmware):
+    start = ["SETHOME J1 60", "SETHOME J2 0", "SETHOME Z 0"]
+    ok = run(firmware, start + ["JOG TOOL -60", "MOVE X270 Y-60 P0"])
+    assert replies(ok)[-1].startswith("OK") and wrapped(phis(ok)[-1] + 60, 0) < 0.06
+    # J3 = 170, a obrot ramienia o ok. -65 wymagalby J3 = 235.
+    out = run(firmware, start + ["JOG TOOL 170", "MOVE X270 Y-60 P230", "MOVE X270 Y-60 T-100"])
+    r = replies(out)
+    assert r[4].startswith("ERR JOINT_LIMIT orientacja")
+    assert positions(out)[4] == positions(out)[3]
+    assert r[5].startswith("OK")                       # T dziala jak dotad
+
+
+def test_orientation_respects_cable_twist(firmware):
+    """Po SETHOME TOOL limit liczy sie od zera przewodu, nie od wspolrzednej."""
+    out = run(firmware, SETUP + ["JOG TOOL 150", "SETHOME TOOL 0", "MOVE X270 Y0 P60",
+                                 "MOVE X270 Y0 P20"])
+    r = replies(out)
+    assert r[5].startswith("ERR JOINT_LIMIT") and r[6].startswith("OK")
+
+
+def test_half_turn_uses_free_side(firmware):
+    out = run(firmware, SETUP + ["JOG TOOL 90", "MOVE X279.9 Y0 P270"])
+    assert replies(out)[-1].startswith("OK")
+    assert tool_deg(out)[-1] == pytest.approx(-90, abs=2)
+
+
+@pytest.mark.parametrize("args", ["X200 Y50 T10 P10", "X200 Y50 PNAN", "X200 Y50 PX"])
+def test_orientation_bad_arguments(firmware, args):
+    assert replies(run(firmware, SETUP + [f"MOVE {args}"]))[-1].startswith("ERR BAD_CMD")
+
+
+def test_orientation_agrees_with_simulator(firmware):
+    rng = random.Random(12)
+    cmds = list(SETUP)
+    for _ in range(60):
+        j2 = rng.uniform(-110, 110)
+        x, y = kin.forward(rng.uniform(-70, 70), j2)
+        cmds.append(f"MOVE X{x:.2f} Y{y:.2f} P{rng.uniform(-360, 360):.1f} E{int(j2 > 0)}")
+        if rng.random() < 0.3:
+            cmds.append(f"JOG TOOL {rng.uniform(-180, 180):.1f}")
+    got, fw = agree(firmware, transport.SimulatedTransport(), cmds)
+    assert any(x.startswith("ERR JOINT_LIMIT orientacja") for x in fw)
+    for a, b in zip(got, fw):
+        if " TOOL=" in b:
+            ta, tb = (float(x.split("TOOL=")[1]) for x in (a, b))
+            assert ta == pytest.approx(tb, abs=0.1)
