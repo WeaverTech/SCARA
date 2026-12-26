@@ -3,7 +3,7 @@
 
 // ============================================================================
 //  SCARA - konfiguracja sprzetowa i geometryczna (Arduino Mega 2560).
-//  Jedyne zrodlo danych mechanicznych: config/geometria_robota.yaml (wersja 4).
+//  Jedyne zrodlo danych mechanicznych: config/geometria_robota.yaml (wersja 5).
 //  Komentarz "YAML: pole" wskazuje, skad jest wartosc. Zgodnosc pilnuje test
 //  tests/firmware/test_firmware.py. Wartosci sa z modelu, NIEZMIERZONE na robocie.
 //
@@ -42,13 +42,25 @@
 #define STEPS_PER_DEG_TOOL STEPS_PER_DEG(TOOL_BELT_RATIO) // 33.3333, YAML: naped.J3.kroki_na_stopien
 #define STEPS_PER_MM_Z 400.0f                             // YAML: naped.Z.kroki_na_mm (T8x8)
 
-// --- KIERUNEK SILNIKA J2 ---
-// TODO geometria P1: niepotwierdzone na robocie. 0 = dodatnie kroki maja obracac
-// J2 przeciwnie do ruchu wskazowek zegara (z gory). Jezeli "JOGR J2 5" kreci
-// zgodnie z ruchem wskazowek, ustaw 1. To JEDYNA stala do zmiany: limity,
-// krancowka i strefa kolizji zostaja bez zmian.
-#ifndef J2_DIR_INVERTED
+// --- KIERUNKI SILNIKOW ---
+// 0 = dodatnie kroki maja dac dodatni ruch osi. Sprawdz PRZED pierwszym HOME:
+//   JOGR J1 5, JOGR J2 5, JOGR TOOL 5  -> 5 st. PRZECIWNIE do wskazowek zegara (z gory)
+//   JOGR Z 5                           -> wozek 5 mm W GORE
+// Os rusza w druga strone: ustaw jej stala na 1 i wgraj firmware. To JEDYNA zmiana:
+// limity, krancowki, kierunki bazowania i strefa kolizji zostaja bez zmian.
+// TODO geometria P13: zadna z tych wartosci nie jest sprawdzona na robocie. J1 jest
+// najmniej pewne, bo przekladnia cykloidalna odwraca obrot silnika.
+#ifndef J1_DIR_INVERTED
+#define J1_DIR_INVERTED 0
+#endif
+#ifndef J2_DIR_INVERTED  // TODO geometria P1
 #define J2_DIR_INVERTED 0
+#endif
+#ifndef Z_DIR_INVERTED
+#define Z_DIR_INVERTED 0
+#endif
+#ifndef TOOL_DIR_INVERTED
+#define TOOL_DIR_INVERTED 0
 #endif
 
 // --- PINY KRANCOWEK (HOMING) ---

@@ -1,5 +1,6 @@
 // Uruchamia prawdziwy src/main/main.ino na PC z modelem maszyny:
-//   host J1 J2 Z [silnik_J2 = 1|-1] < komendy
+//   host J1 J2 Z [silnik_J1 silnik_J2 silnik_Z silnik_TOOL] < komendy
+// silnik_* = 1 albo -1: czy silnik kreci osia zgodnie z krokami, czy odwrotnie.
 // J1/J2/Z = poczatkowa pozycja FIZYCZNA (konwencja firmware: J2 dodatnie = CCW).
 // Prefiks "@OS=wartosc " wysyla komende dopiero, gdy os fizycznie minie te
 // wartosc w trakcie poprzedniej komendy, np. "@Z=-50 ESTOP".
@@ -16,7 +17,7 @@ SerialStub Serial;
 
 static double phys[4];            // J1, J2, Z, TOOL [deg / mm]
 static long steps[4];             // kroki fizyczne od startu
-static int motorJ2 = 1;
+static int motor[4] = {1, 1, 1, 1};
 static int lastAxis = -1, lastDir = 0;
 static bool collided = false;
 static bool enabled[4] = {};
@@ -134,7 +135,7 @@ void physicalStep(uint8_t pin, int dir) {
     reported = true;
     return;
   }
-  if (a == 1) dir *= motorJ2;
+  dir *= motor[a];
   const uint8_t limitPins[] = {LIMIT_PIN_J1, LIMIT_PIN_J2, LIMIT_PIN_Z, 0};
   const int before = a < 3 ? digitalRead(limitPins[a]) : HIGH;
   steps[a] += dir;
@@ -185,7 +186,7 @@ int main(int argc, char** argv) {
     return 0;
   }
   for (int i = 0; i < 3; ++i) phys[i] = atof(argv[1 + i]);
-  if (argc > 4) motorJ2 = atoi(argv[4]);
+  for (int i = 0; i < 4 && 4 + i < argc; ++i) motor[i] = atoi(argv[4 + i]);
   setup();
   std::string cmd;
   while (std::getline(std::cin, cmd)) {

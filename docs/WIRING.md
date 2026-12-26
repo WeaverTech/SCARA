@@ -56,7 +56,7 @@ Wspólna katoda: `PUL−`, `DIR−`, `ENA−` każdego sterownika do GND Arduino
 | A+, A− | pierwsza cewka |
 | B+, B− | druga cewka |
 
-Pary cewek: multimetr (para ma kilka Ω) albo zwarcie dwóch przewodów — jeśli wał kręci się wyraźnie ciężej, to para. Zamiana A+ z A− odwraca kierunek (dla J2 alternatywa: `J2_DIR_INVERTED`).
+Pary cewek: multimetr (para ma kilka Ω) albo zwarcie dwóch przewodów — jeśli wał kręci się wyraźnie ciężej, to para. Zamiana A+ z A− odwraca kierunek (alternatywa: `<OŚ>_DIR_INVERTED`).
 
 ### ENA: reset, start, odłączenie
 
@@ -224,7 +224,7 @@ Krańcówki biegną razem z przewodami silników (podstawa, słupek, prowadnik, 
 3. UBEC bez serwa: ustawić i zmierzyć 5 V.
 4. USB (bez 24 V): wgrać firmware, w monitorze portu (115200) `PING` → `OK PONG`.
 5. Puścić E-STOP, nacisnąć START, komenda `ENABLE` — silniki „sztywnieją”.
-6. Ustawić ramię ręcznie na wprost (|J1| ≤ 45°, J2 ok. 0). **Nie wysyłać jeszcze `HOME`.** `SPEED 10`, potem `JOGR J1 5` i `JOGR J2 5`: obie osie o 5° PRZECIWNIE do ruchu wskazówek zegara (z góry); `JOGR Z 5` podnosi wózek o 5 mm. Zły kierunek J2: `J2_DIR_INVERTED 1`. Zły kierunek J1/Z: zamienić A+ z A− (przy wyłączonym 24 V).
+6. Ustawić ramię ręcznie na wprost (|J1| ≤ 45°, J2 ok. 0). **Nie wysyłać jeszcze `HOME`.** `SPEED 10`, potem `JOGR J1 5` i `JOGR J2 5`: obie osie o 5° PRZECIWNIE do ruchu wskazówek zegara (z góry); `JOGR TOOL 5` tak samo; `JOGR Z 5` podnosi wózek o 5 mm. Zły kierunek: stała tej osi (`J1_DIR_INVERTED`, `J2_DIR_INVERTED`, `Z_DIR_INVERTED`, `TOOL_DIR_INVERTED`) na 1 w `config.h` i ponowne wgranie. Zamiast tego można zamienić A+ z A− przy wyłączonym 24 V, ale nie jedno i drugie naraz.
 7. Wcisnąć ręcznie każdą krańcówkę (`ERR LIMIT_HIT` z nazwą osi), `ENABLE`, dopiero potem `HOME`, z ręką na E-STOP.
 8. `JAW 0`, `JAW 20`, `JAW 40`.
 9. Dalej z panelu `webapp/`, najpierw 10–20% prędkości.

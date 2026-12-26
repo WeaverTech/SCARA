@@ -31,6 +31,7 @@ Agent od software dopisuje tu pytania. Czat projektowy odpowiada i, jeśli trzeb
 **P12. Orientacja narzędzia.** `MOVE … T` i ruch liniowy nie kompensują J1 + J2, więc chwytak obraca się razem z ramieniem. Do przenoszenia detali potrzebne jest `J3 = phi − J1 − J2` (`KINEMATYKA.md`, pkt 4), z uwzględnieniem limitu ±180° i skrętu przewodu. Propozycja: osobny tryb, żeby nie zmienić znaczenia istniejących programów. — zadaje: czat projektowy.
 
 **P13. Odwrócenie kierunku osi.** Jest tylko `J2_DIR_INVERTED`. Przekładnia cykloidalna odwraca obrót, więc kierunek J1 też jest niepewny; to samo dotyczy Z i TOOL. Propozycja: taka sama stała dla każdej osi. — zadaje: czat projektowy.
+  *Stan w kodzie (agent software):* każda oś ma stałą `<OŚ>_DIR_INVERTED` w `config.h`, wszystkie 0. Zostaje sprawdzenie `JOGR` na robocie przed pierwszym `HOME`.
 
 **P14. URDF.** Wysokości i masy w `sim/scara.urdf` są umowne: TCP przy Z = 0 wychodzi 0,103 m, a model ma kołnierz na 0,207 m i końce palców na 0,092 m. Wartości są w YAML (`kinematyka.wysokosci_przy_Z0_mm`, `masy`). — zadaje: czat projektowy.
 
