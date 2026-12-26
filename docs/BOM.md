@@ -211,24 +211,24 @@ Ze sztang 1 m potrzeba 4, z miejscem na rzaz: (500+300+145) ×2, (500+145+145+14
 | 142 | Wózek szczęki (chwytak) | 2 | C5_Chwytak_wozek_szczeki_x2.stl | PETG, 4 ściany | 4,0 g | 17 min | do druku po pomiarze serwa |
 | 143 | Palec (chwytak) | 2 | C6_Chwytak_palec_x2.stl | PETG, 4 ściany | 7,5 g | 49 min | do druku po pomiarze serwa |
 | 144 | Nakładka palca (chwytak) | 2 | C7_Chwytak_nakladka_TPU_x2.stl | TPU | 0,6 g | 4 min | do druku po pomiarze serwa |
-| 145 | AX2_BTM | 1 | — | materiał i ustawienia nieznane | ok. 64 g (szacunek) | — | wydrukowane wcześniej (wg zadania) |
-| 146 | AX2_TOP | 1 | — | materiał i ustawienia nieznane | ok. 41 g (szacunek) | — | wydrukowane wcześniej (wg zadania) |
-| 147 | AX2_CVR | 1 | — | materiał i ustawienia nieznane | ok. 73 g (szacunek) | — | wydrukowane wcześniej (wg zadania) |
-| 148 | Komponent13 | 1 | — | materiał i ustawienia nieznane | ok. 22 g (szacunek) | — | wydrukowane wcześniej (wg zadania) |
-| 149 | Komponent14 | 1 | — | materiał i ustawienia nieznane | ok. 8 g (szacunek) | — | wydrukowane wcześniej (wg zadania) |
-| 150 | Docisk_J1 | 1 | — | materiał i ustawienia nieznane | ok. 5 g (szacunek) | — | wydrukowane wcześniej (wg zadania) |
-| 151 | AX3_BTM | 1 | — | materiał i ustawienia nieznane | ok. 65 g (szacunek) | — | wydrukowane wcześniej (wg zadania) |
-| 152 | AX3_TOP | 1 | — | materiał i ustawienia nieznane | ok. 42 g (szacunek) | — | wydrukowane wcześniej (wg zadania) |
-| 153 | AX3_CVR | 1 | — | materiał i ustawienia nieznane | ok. 73 g (szacunek) | — | wydrukowane wcześniej (wg zadania) |
-| 154 | Docisk_J2 | 1 | — | materiał i ustawienia nieznane | ok. 5 g (szacunek) | — | wydrukowane wcześniej (wg zadania) |
-| 155 | obudowa przekładni dolna | 1 | — | materiał i ustawienia nieznane | ok. 44 g (szacunek) | — | wydrukowane wcześniej (wg zadania) |
-| 156 | obudowa przekładni górna | 1 | — | materiał i ustawienia nieznane | ok. 48 g (szacunek) | — | wydrukowane wcześniej (wg zadania) |
-| 157 | wał wejściowy przekładni (połówki) | 2 | — | materiał i ustawienia nieznane | brak | — | wydrukowane wcześniej (wg zadania). stan potwierdzić |
-| 158 | krzywka a-b i a-c | 2 | — | materiał i ustawienia nieznane | brak | — | wydrukowane wcześniej (wg zadania). stan potwierdzić |
-| 159 | tarcze ring a/b/c | 3 | — | materiał i ustawienia nieznane | brak | — | wydrukowane wcześniej (wg zadania). stan potwierdzić |
-| 160 | wał wyjściowy przekładni (2 części) | 2 | — | materiał i ustawienia nieznane | brak | — | wydrukowane wcześniej (wg zadania). stan potwierdzić |
-| 161 | słupek dystansowy 20 mm (standoff) | 8 | — | materiał i ustawienia nieznane | brak | — | wydrukowane wcześniej (wg zadania). stan potwierdzić; słupki mogą być kupne |
-| 162 | Dystans_Osi | 1 | — | materiał i ustawienia nieznane | brak | — | wydrukowane wcześniej (wg zadania). stan potwierdzić |
+| 145 | AX2_BTM | 1 | — | materiał i ustawienia nieznane | ok. 64 g (szacunek) | — | wydrukowane wcześniej (według Macieja) |
+| 146 | AX2_TOP | 1 | — | materiał i ustawienia nieznane | ok. 41 g (szacunek) | — | wydrukowane wcześniej (według Macieja) |
+| 147 | AX2_CVR | 1 | — | materiał i ustawienia nieznane | ok. 73 g (szacunek) | — | wydrukowane wcześniej (według Macieja) |
+| 148 | Komponent13 | 1 | — | materiał i ustawienia nieznane | ok. 22 g (szacunek) | — | wydrukowane wcześniej (według Macieja) |
+| 149 | Komponent14 | 1 | — | materiał i ustawienia nieznane | ok. 8 g (szacunek) | — | wydrukowane wcześniej (według Macieja) |
+| 150 | Docisk_J1 | 1 | — | materiał i ustawienia nieznane | ok. 5 g (szacunek) | — | wydrukowane wcześniej (według Macieja) |
+| 151 | AX3_BTM | 1 | — | materiał i ustawienia nieznane | ok. 65 g (szacunek) | — | wydrukowane wcześniej (według Macieja) |
+| 152 | AX3_TOP | 1 | — | materiał i ustawienia nieznane | ok. 42 g (szacunek) | — | wydrukowane wcześniej (według Macieja) |
+| 153 | AX3_CVR | 1 | — | materiał i ustawienia nieznane | ok. 73 g (szacunek) | — | wydrukowane wcześniej (według Macieja) |
+| 154 | Docisk_J2 | 1 | — | materiał i ustawienia nieznane | ok. 5 g (szacunek) | — | wydrukowane wcześniej (według Macieja) |
+| 155 | obudowa przekładni dolna | 1 | — | materiał i ustawienia nieznane | ok. 44 g (szacunek) | — | wydrukowane wcześniej (według Macieja) |
+| 156 | obudowa przekładni górna | 1 | — | materiał i ustawienia nieznane | ok. 48 g (szacunek) | — | wydrukowane wcześniej (według Macieja) |
+| 157 | wał wejściowy przekładni (połówki) | 2 | — | materiał i ustawienia nieznane | brak | — | wydrukowane wcześniej (według Macieja). stan potwierdzić |
+| 158 | krzywka a-b i a-c | 2 | — | materiał i ustawienia nieznane | brak | — | wydrukowane wcześniej (według Macieja). stan potwierdzić |
+| 159 | tarcze ring a/b/c | 3 | — | materiał i ustawienia nieznane | brak | — | wydrukowane wcześniej (według Macieja). stan potwierdzić |
+| 160 | wał wyjściowy przekładni (2 części) | 2 | — | materiał i ustawienia nieznane | brak | — | wydrukowane wcześniej (według Macieja). stan potwierdzić |
+| 161 | słupek dystansowy 20 mm (standoff) | 8 | — | materiał i ustawienia nieznane | brak | — | wydrukowane wcześniej (według Macieja). stan potwierdzić; słupki mogą być kupne |
+| 162 | Dystans_Osi | 1 | — | materiał i ustawienia nieznane | brak | — | wydrukowane wcześniej (według Macieja). stan potwierdzić |
 | 163 | Pokrywa J1 | 1 | powstanie po pomiarze | PETG | brak | — | czeka na pomiar |
 | 164 | Komin J3 | 1 | powstanie po pomiarze | PETG | brak | — | czeka na pomiar |
 | 165 | Uchwyt prowadnika stały | 1 | powstanie po pomiarze | PETG | brak | — | czeka na pomiar |

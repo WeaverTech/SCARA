@@ -11,7 +11,7 @@ Masy i czasy: PrusaSlicer z podporami, nie Bambu Studio — przybliżone. Najwi�
 **Pytanie przed drukiem:** czy płyty (15, 16), mocowanie silnika Z (17) i uchwyty krańcówek (18–20) są już wydrukowane? Projekt tego nie rozstrzyga.
 
 ## Nie drukować ponownie i nie ruszać
-- Ramię J1–J3 (AX2_BTM/TOP/CVR, AX3_BTM/TOP/CVR, Komponent13/14, Dociski) i przekładnia J1: wydrukowane wcześniej (wg zadania). Przed montażem sprawdzić komplet i że to wersje pełne, nie `_lekki` (w modelu widoczne pełne, `_lekki` ukryte — raport 07).
+- Ramię J1–J3 (AX2_BTM/TOP/CVR, AX3_BTM/TOP/CVR, Komponent13/14, Dociski) i przekładnia J1: wydrukowane wcześniej (według Macieja). Przed montażem sprawdzić komplet i że to wersje pełne, nie `_lekki` (w modelu widoczne pełne, `_lekki` ukryte — raport 07).
 - Nie wiercić w wydrukowanych częściach przed pomiarem wtyczek J2/J3.
 - Nic z `9_Archiwum_NIE_DRUKOWAC` (stare wózki v12–v14).
 
