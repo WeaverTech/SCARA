@@ -151,7 +151,7 @@ Błąd kąta 0,1° daje na TCP przy pełnym wyproście: J1 0,49 mm, J2 0,24 mm. 
 
 Szacunek: PrusaSlicer (5 ścianek 30%) dla części z `masy.json`, reszta objętość × gęstość; **założenia**: NEMA17 280 g, 6808 33 g, łożysko oporowe 150 g, SCS8+LM8 55 g, PETG przy 60% wypełnienia. Środki mas i tensory: YAML, sekcja `masy`. Układy członów jak w `cad/v3/README.md` (z od z=0 modelu; w poziomie: rama/wózek/człon1 na J1, człon2 na J2, j3 i chwytak na J3).
 
-| Człon | Masa kg | Środek masy [m] | URDF dziś |
+| Człon | Masa kg | Środek masy [m] | URDF przed P14 |
 |---|---|---|---|
 | rama | 3,244 | −0,128; −0,001; 0,236 | 3,0 |
 | wózek | 1,497 | −0,086; 0,000; 0,231 | 0,8 |
@@ -171,7 +171,7 @@ Przepuszczone przez kopię repo: `webapp/backend/kinematics_mm.py` i `sim/kinema
 
 1. (P12, **zrobione w firmware 2.6**: `MOVE … P`, tryb w panelu) Brak kompensacji orientacji: `MOVE` i interpolacja liniowa (`_run_linear` wysyła `tool` tylko w ostatnim odcinku) obracają narzędzie razem z J1+J2.
 2. (P13, **stałe dodane**, kierunki nadal niesprawdzone) Kierunek: jest tylko `J2_DIR_INVERTED`. Dla J1 (cykloida odwraca obrót), Z i TOOL brak stałej; sprawdzić `JOGR` przed pierwszym `HOME`.
-3. (P14) `sim/scara.urdf`: wysokości są umowne (TCP przy Z=0 wychodzi 0,103 m, model: kołnierz 0,207, palce 0,092); przegub J1 leży 0,173 m od początku `world`/kolumny (0,025 + 0,148); masy jak w tabeli §8.
+3. (P14, **zrobione**: `sim/make_urdf.py`) `sim/scara.urdf`: wysokości są umowne (TCP przy Z=0 wychodzi 0,103 m, model: kołnierz 0,207, palce 0,092); przegub J1 leży 0,173 m od początku `world`/kolumny (0,025 + 0,148); masy jak w tabeli §8.
 4. Firmware `Z` to współrzędna osi, nie wysokość TCP – przeliczać wg §1.
 5. `ramie.promien_obudowy_przekladni_J1_mm = 80` nie odpowiada obrysowi 164 × 68 mm; w YAML oznaczone jako błędne, kod tego pola nie używa.
 

@@ -3,14 +3,17 @@
 Modul opisuje pelna kinematyke robota (model URDF), analityczna kinematyke
 prosta/odwrotna oraz symulacje w PyBullet. Wymiary, przelozenia i limity
 `kinematics.py` wczytuje z [`../config/geometria_robota.yaml`](../config/geometria_robota.yaml);
-`scara.urdf` jest pisany recznie, a zgodnosc sprawdza `test_kinematics.py`.
+`scara.urdf` i `scara_chwytak.urdf` generuje z niego `make_urdf.py` (uruchom po zmianie YAML;
+zgodnosc sprawdza `test_kinematics.py`).
 Wartosci sa z modelu, niezmierzone — patrz [`../docs/STATUS.md`](../docs/STATUS.md).
 
 ## Zawartosc
 
 | Plik | Opis |
 | --- | --- |
-| `scara.urdf` | Model URDF (lancuch kinematyczny, limity, geometria). |
+| `scara.urdf` | Model URDF (lancuch kinematyczny, limity, wysokosci, masy); `tool_tip` = kolnierz narzedzia. |
+| `scara_chwytak.urdf` | To samo z chwytakiem; `tool_tip` = koniec palcow. |
+| `make_urdf.py` | Generator obu plikow z YAML. |
 | `kinematics.py` | Analityczna FK/IK + mapowanie katow na kroki silnikow. |
 | `simulate.py` | Symulacja/wizualizacja w PyBullet (GUI lub headless). |
 | `test_kinematics.py` | Testy FK/IK (round-trip, limity, kroki). |
@@ -30,7 +33,10 @@ world
                       └─(fixed) tool_tip         # punkt TCP
 ```
 
-Parametry (z YAML, stan na wersje 1):
+`world` lezy na osi sruby Z, na wysokosci z = 0 modelu (spod slupkow); blat (`table`) jest
+20 mm nizej. Przy Z = 0 kolnierz jest na 0.20735 m, a koniec palcow na 0.09235 m.
+
+Parametry (z YAML):
 
 | Symbol | Wartosc | Opis |
 | --- | ---: | --- |
@@ -113,7 +119,7 @@ Aby uzyc realnych ksztaltow:
 
 1. W CAD wyeksportuj kazdy czlon do osobnego pliku **STL** (w mm).
 2. Umiesc je w `sim/meshes/`.
-3. W `scara.urdf` zamien `<geometry><box .../></geometry>` na
+3. W `make_urdf.py` zamien `<geometry><box .../></geometry>` na
    `<geometry><mesh filename="meshes/link1.stl" scale="0.001 0.001 0.001"/></geometry>`
    (skala 0.001, bo URDF jest w metrach, a STL w mm).
 

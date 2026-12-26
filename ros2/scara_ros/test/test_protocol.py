@@ -23,9 +23,10 @@ STATUS_LINE = ("STATE=IDLE HOMED=1 X=150.000 Y=-20.500 Z=30.000 "
 
 
 def test_joint_names_match_urdf():
-    urdf = (REPO / "sim" / "scara.urdf").read_text()
-    for name in JOINT_NAMES:
-        assert f'<joint name="{name}"' in urdf
+    for file in ("scara.urdf", "scara_chwytak.urdf"):
+        urdf = (REPO / "sim" / file).read_text()
+        for name in JOINT_NAMES:
+            assert f'<joint name="{name}"' in urdf
 
 
 def test_parse_status_units():
