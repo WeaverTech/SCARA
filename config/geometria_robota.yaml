@@ -3,6 +3,7 @@
 # Utrzymuje: Claude w czacie projektowym (model Fusion "SCARA_FRAME_V3").
 # Czyta: firmware (src/main/config.h), sim/, webapp/, ros2/.
 # Zasady: docs/GEOMETRIA.md. Pytania do mechaniki: docs/pytania_geometria.md.
+# Kinematyka (wzory, DH, jakobian, kalibracja): docs/KINEMATYKA.md.
 #
 # Pole "zrodlo" przy kazdej wartosci:
 #   model     - odczyt z modelu Fusion (niezmierzone na robocie)
@@ -12,10 +13,10 @@
 #
 # Jednostki: mm, stopnie. Katy wg konwencji opisanej w sekcji "uklad".
 
-wersja: 4
-data: 2026-12-22
-model_fusion: {plik: SCARA_FRAME_V3, wersja: 24}
-stan: zaprojektowany, niezbudowany (ramie J1-J3 wydrukowane wczesniej; wozek Z v14 do druku)
+wersja: 5
+data: 2026-12-26
+model_fusion: {plik: SCARA_FRAME_V3, wersja: 25}
+stan: zaprojektowany, niezbudowany (ramie J1-J3 wydrukowane wczesniej; wozek Z i reszta czesci z pakietu v25 do druku)
 
 uklad:
   opis: >
@@ -34,14 +35,14 @@ uklad:
     sruba_Z_T8: [3.0, -72.5]
     walki_przednie: [[40.0, -18.0], [40.0, -127.0]]
     walek_tylny: [-19.0, -72.5]
-  wysokosc_kolnierza_J1_nad_baza_w_pozycji_0_mm: null   # do odczytu, jesli potrzebne
+  wysokosc_kolnierza_J1_nad_baza_w_pozycji_0_mm: 256.85   # dol czlonu 1 (AX2_BTM) nad z=0 modelu; nad blatem 276.85
 
 ramie:
   L1_mm: {wartosc: 139.93, zrodlo: model, uwaga: "firmware 139.928 - zgodne w granicach 0.01 mm"}
   L2_mm: {wartosc: 140.00, zrodlo: model, uwaga: "os J2 -> os J3 w modelu 140.00"}
   os_J1_do_sruby_Z_mm: {wartosc: 148.0, zrodlo: model}
   os_J1_do_walkow_przednich_mm: {wartosc: 111.0, zrodlo: model}
-  promien_obudowy_przekladni_J1_mm: {wartosc: 80.0, zrodlo: model, uwaga: "przekladnia cykloidalna 160 mm"}
+  promien_obudowy_przekladni_J1_mm: {wartosc: 80.0, zrodlo: model, uwaga: "ZLY OPIS: obudowa nie jest kolem R80, ma obrys 164 x 68 mm (obrys_dla_TCP_mm.przekladnia_J1). Nie uzywac."}
 
 naped:
   silnik: {typ: NEMA17, kroki_na_obrot: 200}
@@ -172,7 +173,7 @@ narzedzie:                             # chwytak - obowiazuje PO ZAMONTOWANIU (j
   kierunek_szczek: os Y robota przy J3 = 0
   szczeka_X_mm: {min: 0.0, max: 20.0, opis: "polozenie jednej szczeki od osi; rozstaw = 2*X"}
   serwo: {mm_na_stopien: 0.1396, zakres_deg: 143.2, uwaga: "kat zera i kierunek do ustawienia na robocie"}
-  masa_szacowana_kg: 0.10
+  masa_szacowana_kg: 0.10                      # policzone z siatek: 0.074 (masy.chwytak)
   obwiednia_promien_mm: 44.5                   # dowolny obrot J3
   pierwszy_kontakt_J2_deg:             # |J1|: czlon 2 lub chwytak; J2 o tym samym znaku co J1; Z >= -85
     50: 121
@@ -214,6 +215,13 @@ narzedzie:                             # chwytak - obowiazuje PO ZAMONTOWANIU (j
       Po bazowaniu Z chwytak jest na dole. J2 jadac do krancowki (-115) uderza wtedy
       w podstawe juz przy J1 od -15 do -45 deg (kontakt ok. 107 deg). Trzeba najpierw
       podniesc Z na 0. Warunek |J1| <= 45 deg zostaje (odstep 18 mm przy -45).
+    warunek_startu:
+      max_abs_J1_deg: 45
+      max_abs_J2_deg: 45
+      zrodlo: obliczenie
+      powod: >
+        Z zjezdza na -105, zanim znane sa J1 i J2. Przy |J1| <= 45 i |J2| <= 45
+        TCP ma x >= 98.9 mm, czyli jest poza zakazem x <= 84 (nisko_nad_podstawa).
 
 przewody:                              # model Fusion v24; siatek przewodow nie ma w cad/v3
   opis: >
@@ -226,7 +234,78 @@ przewody:                              # model Fusion v24; siatek przewodow nie 
   max_obrot_od_zera_deg: {J1: 107, J2: 117, J3: 180}   # przewody nie znosza obrotu ciaglego
   luk_J1_nad_wozkiem: {szczyt_z_przy_Z0_mm: 353.0, odstep_do_plyty_gornej_przy_Z162_mm: 8.5}
 
+kinematyka:
+  zrodlo: model
+  uklad_bazy: "poczatek na osi J1 na wysokosci z=0 modelu (spod slupkow); X od kolumny w strone ramienia; Y w lewo; Z w gore"
+  uklad_stolu: {x: x_bazy, y: y_bazy, z: z_bazy + 20.0, opis: "punkt na blacie pod osia J1; blat z=-20 (spod stopek)"}
+  konwencje:
+    J1_J2: "uklad.kat_dodatni_J1 (CCW z gory); J2_firmware = -J2_model"
+    J3: "wzgledem czlonu 2, dodatnio CCW z gory (tak jak w sim/ i webapp); kierunek silnika niesprawdzony"
+    orientacja_phi_deg: "J1 + J2 + J3; kierunek szczek = phi + 90"
+    lokiec_E1: "J2 >= 0 (lokiec po prawej stronie linii baza-TCP)"
+  wysokosci_przy_Z0_mm:              # nad z=0 modelu; wszystkie ruchome + Z
+    kolnierz_narzedzia: 207.35       # dol kola J3; pokrywa sie z obrys_dla_TCP_mm.spod_czlonu_2_z_przy_Z0
+    czlon2_dol: 209.85
+    czlon2_gora: 243.85
+    czlon1_dol: 256.85
+    czlon1_gora: 290.85
+    czlon1_najnizszy_pod_przekladnia: 203.05
+    silnik_J2_gora: 325.0
+    silnik_J3_gora: 278.0
+  dh_standardowe:                    # [theta_deg, d_mm, a_mm, alpha_deg]
+    - ["0", "207.35 + Z", 0, 0]                      # os pryzmatyczna Z
+    - ["J1", 0, "ramie.L1_mm", 0]
+    - ["J2", 0, "ramie.L2_mm", 0]
+    - ["J3", "0 | narzedzie.TCP_od_kolnierza_mm[2]", 0, 0]
+  kolnierz_J3_gniazda: {opis: "wymiary w narzedzie.kolnierz; gniazda inserta w kole J3", srednica_mm: 4.0, glebokosc_mm: 7.0}
+  chwytak_punkt_chwytu_od_kolnierza_mm: [0.0, 0.0, -100.0]   # srodek nakladek; koniec palcow: narzedzie.TCP_od_kolnierza_mm
+  prostopadlosc_i_osie:
+    wspolosiowosc_max_mm: 0.16       # otwory gora/dol czlonu 1 przy J1; pochylenie osi < 0.02 deg
+    L1_z_siatek_mm: 139.928
+    L2_z_siatek_mm: 140.000
+
+masy:                                # SZACUNEK: PrusaSlicer + zalozenia (NEMA17 = 0.28 kg), bez ladunku
+  zrodlo: obliczenie
+  razem_kg: 6.375
+  uwaga: "tensory wzgledem srodka masy, osie rownolegle do ukladu czlonu; z srodka masy liczone od z=0 modelu"
+  rama:
+    masa_kg: 3.244
+    srodek_masy_m: [-0.1278, -0.0005, 0.2363]
+    bezwladnosc_kgm2: {ixx: 0.144, iyy: 0.141, izz: 0.0226, ixy: -7.29e-5, ixz: 0.00339, iyz: -0.000158}
+    poczatek_ukladu: "os J1, z=0 modelu"
+  wozek:
+    masa_kg: 1.497
+    srodek_masy_m: [-0.0859, -0.0004, 0.2306]
+    bezwladnosc_kgm2: {ixx: 0.00392, iyy: 0.00679, izz: 0.00558, ixy: -3.83e-5, ixz: -0.000585, iyz: -1.14e-5}
+    poczatek_ukladu: "os J1 (przy Z=0)"
+  czlon1:
+    masa_kg: 0.895
+    srodek_masy_m: [0.0762, -0.0001, 0.2754]
+    bezwladnosc_kgm2: {ixx: 0.00102, iyy: 0.00344, izz: 0.00294, ixy: 5.14e-7, ixz: -0.000121, iyz: -2.72e-6}
+    poczatek_ukladu: "os J1, X wzdluz J1-J2"
+  czlon2:
+    masa_kg: 0.634
+    srodek_masy_m: [0.0708, 0.0001, 0.2441]
+    bezwladnosc_kgm2: {ixx: 0.000481, iyy: 0.0018, izz: 0.00168, ixy: -3.04e-8, ixz: 5.31e-5, iyz: 9.25e-8}
+    poczatek_ukladu: "os J2, X wzdluz J2-J3"
+  j3:
+    masa_kg: 0.031
+    srodek_masy_m: [0.0001, 0.0001, 0.2252]
+    bezwladnosc_kgm2: {ixx: 7.42e-6, iyy: 7.39e-6, izz: 6.51e-6, ixy: -1.39e-8, ixz: 7.77e-8, iyz: 1.53e-7}
+    poczatek_ukladu: "os J3"
+  chwytak:
+    masa_kg: 0.074
+    srodek_masy_m: [0.0, 0.0015, 0.1594]
+    bezwladnosc_kgm2: {ixx: 6.56e-5, iyy: 4.25e-5, izz: 3.38e-5, ixy: -2.31e-7, ixz: -1.36e-12, iyz: -1.91e-6}
+    poczatek_ukladu: "os J3 (jak j3; X,Y jak w pozie J3=0, szczeki w polozeniu X=10)"
+
 do_zmiany_w_firmware:                  # lista dla agenta piszacego software
+  - "WERSJA 5: zadne limity ani przelozenia sie nie zmienily; doszly sekcje kinematyka i masy oraz config/wektory_testowe.json"
+  - "WERSJA 5: MOVE i ruch liniowy bez kompensacji orientacji narzedzia (P12)"
+  - "WERSJA 5: stale odwrocenia kierunku takze dla J1, Z i TOOL (P13)"
+  - "WERSJA 5: krancowki NC -> LIMIT_ACTIVE_STATE HIGH, dopiero po pomiarze miernikiem (P11)"
+  - "WERSJA 5: sim/scara.urdf: wysokosci i masy z sekcji kinematyka i masy (P14)"
+  - "WERSJA 5: z chwytakiem start bazowania takze przy |J2| <= 45 deg (narzedzie.bazowanie.warunek_startu, P10)"
   - "WERSJA 4: J3 nie moze przekroczyc +-180 deg od zera (przewod serwa w osi), takze po zerowaniu J3 recznie"
   - "WERSJA 3: stala/opcja 'narzedzie zamontowane'; gdy wlaczona, limity, strefa nad podstawa i bazowanie z sekcji narzedzie"
   - "WERSJA 3: sterowanie rozstawem szczek w mm (narzedzie.serwo) zamiast dwoch stalych katow"

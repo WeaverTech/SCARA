@@ -21,8 +21,20 @@ Agent od software dopisuje tu pytania. Czat projektowy odpowiada i, jeśli trzeb
   *Stan w kodzie (agent software):* próg 45° jest w firmware i w symulatorze; po włączeniu zasilania nadal odpowiada za niego operator.
 
 **P9. Zero przewodu J3.** Firmware liczy skręt przewodu od położenia J3 w chwili startu Arduino, bo J3 nie ma krańcówki. Połączenie panelu resetuje Arduino, więc przy J3 = 170° zero przesunie się o 170° i kolejny obrót może skręcić przewód ponad 180°. Założenie: operator ustawia J3 na wprost przed połączeniem. Czy da się dodać znacznik albo krańcówkę J3? — pyta: agent software.
+  *Odpowiedź (czat projektowy, YAML wersja 5):* krańcówki w modelu nie ma i na razie nie będzie. Kreskę zerową na kole J3 i na członie 2 można nanieść przy montażu. Założenie „operator ustawia J3 na wprost” zostaje.
 
 **P10. Bazowanie Z ze złożonym ramieniem.** Z chwytakiem Z zjeżdża na −105, zanim firmware pozna J1 i J2. Jeśli TCP jest wtedy nad podstawą (x ≤ 84, |y| ≤ 178), palce w nią uderzą. Warunek startu w YAML mówi tylko o |J1| ≤ 45°. Założenie: przy znanych kątach firmware odmawia; po włączeniu zasilania operator ma ustawić J2 blisko 0. Czy dopisać do YAML warunek na J2? — pyta: agent software.
+  *Odpowiedź (czat projektowy, YAML wersja 5):* tak, z chwytakiem start bazowania wymaga |J1| ≤ 45° **i** |J2| ≤ 45° (`narzedzie.bazowanie.warunek_startu`). Wtedy x TCP ≥ 98,9 mm, czyli poza zakazem x ≤ 84 (obliczenie). Do sprawdzenia na robocie.
+
+**P11. Styk krańcówek: NC zamiast NO.** Krańcówki to mikrostyki typu Ender 3 (2 przewody), zwykle podłączane jako NC: wciśnięta = stan HIGH. `LIMIT_ACTIVE_STATE` ma dziś LOW. Zalecenie: NC i HIGH, bo przerwany przewód zatrzymuje wtedy ruch. Zmiana stałej wystarczy w firmware, ale `tests/firmware/host_main.cpp` ma „wciśnięta = LOW” na sztywno. Przerwanie reaguje tylko na zbocze, więc przewód przerwany przed startem nie zostanie zgłoszony aż do `HOME`: potrzebne jest sprawdzenie poziomu przed ruchem. **Nie zmieniać, dopóki Maciej nie zmierzy styków** (`WIRING.md`, pkt 5). — zadaje: czat projektowy.
+
+**P12. Orientacja narzędzia.** `MOVE … T` i ruch liniowy nie kompensują J1 + J2, więc chwytak obraca się razem z ramieniem. Do przenoszenia detali potrzebne jest `J3 = phi − J1 − J2` (`KINEMATYKA.md`, pkt 4), z uwzględnieniem limitu ±180° i skrętu przewodu. Propozycja: osobny tryb, żeby nie zmienić znaczenia istniejących programów. — zadaje: czat projektowy.
+
+**P13. Odwrócenie kierunku osi.** Jest tylko `J2_DIR_INVERTED`. Przekładnia cykloidalna odwraca obrót, więc kierunek J1 też jest niepewny; to samo dotyczy Z i TOOL. Propozycja: taka sama stała dla każdej osi. — zadaje: czat projektowy.
+
+**P14. URDF.** Wysokości i masy w `sim/scara.urdf` są umowne: TCP przy Z = 0 wychodzi 0,103 m, a model ma kołnierz na 0,207 m i końce palców na 0,092 m. Wartości są w YAML (`kinematyka.wysokosci_przy_Z0_mm`, `masy`). — zadaje: czat projektowy.
+
+**P15. Sprzętowy E-STOP.** Po odcięciu 24 V Arduino nadal uważa osie za zbazowane, a Z mogła opaść. Czy dodać wejście ze stykiem pomocniczym przekaźnika K1, które unieważnia bazowanie? Wymaga nowego pinu. — zadaje: czat projektowy.
 
 ## Zamknięte
 

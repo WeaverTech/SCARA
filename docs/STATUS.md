@@ -1,6 +1,6 @@
 # Stan projektu
 
-Data opisu: 2026-12-22. Źródła: [`config/geometria_robota.yaml`](../config/geometria_robota.yaml) (wersja 4, model Fusion `SCARA_FRAME_V3` v24) i kod w repo.
+Data opisu: 2026-12-26. Źródła: [`config/geometria_robota.yaml`](../config/geometria_robota.yaml) (wersja 5, model Fusion `SCARA_FRAME_V3` v25) i kod w repo.
 
 **Kod opisuje nową mechanikę (V3), a jej liczby pochodzą z modelu. Nic nie jest zmierzone, a robot nie był jeszcze uruchamiany z tymi wartościami.** Starsze maszyny (`cad/v1/`, propozycja `cad/v2/`) zostają jako historia.
 
@@ -8,7 +8,7 @@ Data opisu: 2026-12-22. Źródła: [`config/geometria_robota.yaml`](../config/ge
 
 | Warstwa | Stan | Gdzie |
 | --- | --- | --- |
-| Mechanika V3 (obowiązuje) | Oś Z na trzech wałkach ze śrubą T8x8, bark J1 na przekładni cykloidalnej, **łokieć J2 i efektor J3 na paskach GT2 60/16 (3.75:1)**. Zaprojektowana, niezbudowana: ramię J1–J3 wydrukowane wcześniej, wózek Z v14 do druku. | `config/geometria_robota.yaml`, `docs/GEOMETRIA.md` |
+| Mechanika V3 (obowiązuje) | Oś Z na trzech wałkach ze śrubą T8x8, bark J1 na przekładni cykloidalnej, **łokieć J2 i efektor J3 na paskach GT2 60/16 (3.75:1)**. Zaprojektowana, niezbudowana: ramię J1–J3 wydrukowane wcześniej, wózek Z i reszta części z pakietu v25 do druku ([`DRUK.md`](DRUK.md), [`MONTAZ.md`](MONTAZ.md), [`BOM.md`](BOM.md)). | `config/geometria_robota.yaml`, `docs/GEOMETRIA.md` |
 | Mechanika v1 (poprzednia) | Model Fusion: rama 2020, dwa wałki 8 mm, pasek GT2, dwie przekładnie cykloidalne, trzy NEMA 17 na ramieniu, silnik Z na szczycie wieży. | `cad/v1/SCARA.step`, `cad/v1/ramie.step`, `cad/v1/renders/` |
 | Firmware | SCARA-FW 2.5. IK w płaszczyźnie, homing Z → J2 → J2 na 0 → J1, odrzucanie ruchów w strefie kolizji J1–J2, `SETHOME` / `JOGR` bez krańcówek, `SPEED`, chwytak (serwo MG90S). | `src/main/` |
 | Panel | Teach pendant w przeglądarce, punkty, programy, interpolacja liniowa, widok 2D i 3D (siatki `cad/v3`), port `sim`. | `webapp/` |
@@ -32,7 +32,7 @@ Kąty w konwencji firmware: J1 i J2 dodatnie przeciwnie do ruchu wskazówek zega
 | Limity J1 | −105.5° … 107° | model minus 3° |
 | Limity J2 | −114° … 117° | model minus 3° |
 | Limity Z | −104 … 162 mm; **0 to pozycja 0 modelu, nie dół** | model minus 2 mm (góra), 1 mm nad krańcówką (dół, P6) |
-| Krańcówki | J1 −106.5° (pin 2), J2 −115° (pin 3), Z −105 mm (pin 18), aktywne LOW | model; strona i kierunek J2 do sprawdzenia (P1) |
+| Krańcówki | J1 −106.5° (pin 2), J2 −115° (pin 3), Z −105 mm (pin 18), kod: aktywne LOW, **a mikrostyki Ender 3 są zwykle NC (aktywne HIGH) – zmierzyć przed podłączeniem (P11)** | model; strona i kierunek J2 do sprawdzenia (P1) |
 | Strefa kolizji J1–J2 | tabela limitu J2 dla J2 o znaku J1: 120° przy \|J1\| = 50°, 97° przy 85°, 80° przy 100°, 67° przy 110° (co 5°, między wierszami liniowo); poniżej 50° zwykły limit J2 | model, YAML `kolizje[1]`: człon 2 / słupek ramy, 5° zapasu, bez chwytaka i przewodów |
 | Strefa kolumny dla TCP | koło R 109 mm wokół śruby (−148, 0) | założenie (P3) |
 | Prędkość J2 | ok. 32°/s, jak przed zmianą przełożenia | założenie (P4) |

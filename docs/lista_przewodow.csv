@@ -1,0 +1,77 @@
+﻿nr;sygnał;skąd (zacisk);dokąd (zacisk);żyły;wiązka;kolor;przekrój;długość w modelu [mm] (z siatek);kontrola: ze skryptu trasy [mm];naddatek na końce [mm] (założenie);odcinek do skrzynki [mm] (założenie);długość do cięcia [mm];złącze;uwagi
+W01;230 V L;X1:L (gniazdo IEC z wyłącznikiem i bezpiecznikiem T3,15 A);PS1:L;1;skrzynka;brązowy;3×1,0 mm² (przewód sieciowy);;;;;;oczko / widełki izolowane;
+W02;230 V N;X1:N;PS1:N;1;skrzynka;niebieski;3×1,0 mm² (przewód sieciowy);;;;;;widełki izolowane;
+W03;PE zasilacza;X1:PE;PS1:PE;1;skrzynka;żółto-zielony;3×1,0 mm² (przewód sieciowy);;;;;;widełki izolowane;
+W04;PE ramy;PS1:PE;rama 2020 (śruba M5 + podkładka ząbkowana);1;skrzynka;żółto-zielony;1,5 mm²;;;;;;oczko M5;
+W05;+24 V z zasilacza;PS1:+V;F1:1;1;skrzynka;czerwony;1,0 mm²;;;;;;tulejka;
+W06;+24 V za F1;F1:2;K1:30;1;skrzynka;czerwony;1,0 mm²;;;;;;tulejka / konektor 6,3;
+W07;+24 V do START;F1:2;S2:13;1;skrzynka;czerwony;0,5 mm²;;;;;;tulejka;
+W08;START → węzeł zatrzasku;S2:14;S1:11;1;skrzynka;czerwony;0,5 mm²;;;;;;tulejka;
+W09;podtrzymanie K1 (do D2);K1:87;D2:anoda;1;skrzynka;czerwony;0,5 mm²;;;;;;tulejka;
+W48;podtrzymanie K1 (za D2);D2:katoda (pasek);S1:11;1;skrzynka;czerwony;0,5 mm²;;;;;;tulejka;D2 blokuje zasilanie listwy przez START
+W10;cewka K1 przez E-STOP;S1:12;K1:86;1;skrzynka;czerwony;0,5 mm²;;;;;;tulejka;
+W11;0 V cewki K1;K1:85;XM:1;1;skrzynka;czarny;0,5 mm²;;;;;;tulejka;
+W12;+24 V za E-STOP;K1:87;XP:1;1;skrzynka;czerwony;1,0 mm²;;;;;;tulejka;
+W13;0 V zasilacza;PS1:-V;XM:2;1;skrzynka;czarny;1,0 mm²;;;;;;tulejka;
+W14;+24 V dla UBEC (przed E-STOP);F1:2;F6:1;1;skrzynka;czerwony;0,5 mm²;;;;;;tulejka;
+W15;+24 V za F6;F6:2;G1:IN+;1;skrzynka;czerwony;0,5 mm²;;;;;;tulejka;
+W16;0 V UBEC;XM:3;G1:IN-;1;skrzynka;czarny;0,5 mm²;;;;;;tulejka;
+W17;+24 V U1 → F2;XP:2;F2:1;1;skrzynka;czerwony;0,75 mm²;;;;;;tulejka;
+W21;+24 V U1 (oś Z);F2:2;U1:VCC;1;skrzynka;czerwony;0,75 mm²;;;;;;tulejka;
+W25;0 V U1;XM:4;U1:GND;1;skrzynka;czarny;0,75 mm²;;;;;;tulejka;
+W18;+24 V U2 → F3;XP:3;F3:1;1;skrzynka;czerwony;0,75 mm²;;;;;;tulejka;
+W22;+24 V U2 (oś J1);F3:2;U2:VCC;1;skrzynka;czerwony;0,75 mm²;;;;;;tulejka;
+W26;0 V U2;XM:5;U2:GND;1;skrzynka;czarny;0,75 mm²;;;;;;tulejka;
+W19;+24 V U3 → F4;XP:4;F4:1;1;skrzynka;czerwony;0,75 mm²;;;;;;tulejka;
+W23;+24 V U3 (oś J2);F4:2;U3:VCC;1;skrzynka;czerwony;0,75 mm²;;;;;;tulejka;
+W27;0 V U3;XM:6;U3:GND;1;skrzynka;czarny;0,75 mm²;;;;;;tulejka;
+W20;+24 V U4 → F5;XP:5;F5:1;1;skrzynka;czerwony;0,75 mm²;;;;;;tulejka;
+W24;+24 V U4 (oś J3 (TOOL));F5:2;U4:VCC;1;skrzynka;czerwony;0,75 mm²;;;;;;tulejka;
+W28;0 V U4;XM:7;U4:GND;1;skrzynka;czarny;0,75 mm²;;;;;;tulejka;
+W29;9 V dla Arduino;G2 (zasilacz wtyczkowy 9 V);A1:barrel (środek +);1;skrzynka;fabryczny;fabryczny;;;;;;DC 5,5/2,1;
+W30;USB;PC;A1:USB-B;kabel;skrzynka;fabryczny;kabel USB A-B;;;;;;USB;
+W31;PUL Z;A1:D22;U1:PUL+;1;skrzynka;dowolny, opisany;0,25 mm²;;;;;;Dupont/żeńska listwa → tulejka;
+W32;DIR Z;A1:D23;U1:DIR+;1;skrzynka;dowolny, opisany;0,25 mm²;;;;;;Dupont/żeńska listwa → tulejka;
+W33;ENA Z;A1:D24;U1:ENA+;1;skrzynka;dowolny, opisany;0,25 mm²;;;;;;Dupont/żeńska listwa → tulejka;
+W34;PUL J1;A1:D26;U2:PUL+;1;skrzynka;dowolny, opisany;0,25 mm²;;;;;;Dupont/żeńska listwa → tulejka;
+W35;DIR J1;A1:D27;U2:DIR+;1;skrzynka;dowolny, opisany;0,25 mm²;;;;;;Dupont/żeńska listwa → tulejka;
+W36;ENA J1;A1:D28;U2:ENA+;1;skrzynka;dowolny, opisany;0,25 mm²;;;;;;Dupont/żeńska listwa → tulejka;
+W37;PUL J2;A1:D30;U3:PUL+;1;skrzynka;dowolny, opisany;0,25 mm²;;;;;;Dupont/żeńska listwa → tulejka;
+W38;DIR J2;A1:D31;U3:DIR+;1;skrzynka;dowolny, opisany;0,25 mm²;;;;;;Dupont/żeńska listwa → tulejka;
+W39;ENA J2;A1:D32;U3:ENA+;1;skrzynka;dowolny, opisany;0,25 mm²;;;;;;Dupont/żeńska listwa → tulejka;
+W40;PUL J3 (TOOL);A1:D34;U4:PUL+;1;skrzynka;dowolny, opisany;0,25 mm²;;;;;;Dupont/żeńska listwa → tulejka;
+W41;DIR J3 (TOOL);A1:D35;U4:DIR+;1;skrzynka;dowolny, opisany;0,25 mm²;;;;;;Dupont/żeńska listwa → tulejka;
+W42;ENA J3 (TOOL);A1:D36;U4:ENA+;1;skrzynka;dowolny, opisany;0,25 mm²;;;;;;Dupont/żeńska listwa → tulejka;
+W43;GND sygnałów U1;XG:1;U1:PUL- (mostki na DIR- i ENA-);1;skrzynka;czarny;0,25 mm²;;;;;;tulejka;
+W44;GND sygnałów U2;XG:2;U2:PUL- (mostki na DIR- i ENA-);1;skrzynka;czarny;0,25 mm²;;;;;;tulejka;
+W45;GND sygnałów U3;XG:3;U3:PUL- (mostki na DIR- i ENA-);1;skrzynka;czarny;0,25 mm²;;;;;;tulejka;
+W46;GND sygnałów U4;XG:4;U4:PUL- (mostki na DIR- i ENA-);1;skrzynka;czarny;0,25 mm²;;;;;;tulejka;
+W47;GND Arduino → listwa mas;A1:GND;XG:0;1;skrzynka;czarny;0,5 mm²;;;;;;Dupont → tulejka;
+W51;silnik Z A+;U1:A+;M1:A+;1;silnik_Z;fioletowy;AWG24 (0,21–0,24 mm²);780;759;100;500;1400;XR w podstawie + wtyk przy silniku;"kolor wiązki; żyłę oznaczyć koszulką A+"
+W52;silnik Z A-;U1:A-;M1:A-;1;silnik_Z;fioletowy;AWG24 (0,21–0,24 mm²);780;759;100;500;1400;XR w podstawie + wtyk przy silniku;"kolor wiązki; żyłę oznaczyć koszulką A-"
+W53;silnik Z B+;U1:B+;M1:B+;1;silnik_Z;fioletowy;AWG24 (0,21–0,24 mm²);780;759;100;500;1400;XR w podstawie + wtyk przy silniku;"kolor wiązki; żyłę oznaczyć koszulką B+"
+W54;silnik Z B-;U1:B-;M1:B-;1;silnik_Z;fioletowy;AWG24 (0,21–0,24 mm²);780;759;100;500;1400;XR w podstawie + wtyk przy silniku;"kolor wiązki; żyłę oznaczyć koszulką B-"
+W55;silnik J1 A+;U2:A+;M2:A+;1;silnik_J1;czerwony;AWG24 (0,21–0,24 mm²);776;735;100;500;1400;XR w podstawie + wtyk przy silniku;"kolor wiązki; żyłę oznaczyć koszulką A+"
+W56;silnik J1 A-;U2:A-;M2:A-;1;silnik_J1;czerwony;AWG24 (0,21–0,24 mm²);776;735;100;500;1400;XR w podstawie + wtyk przy silniku;"kolor wiązki; żyłę oznaczyć koszulką A-"
+W57;silnik J1 B+;U2:B+;M2:B+;1;silnik_J1;czerwony;AWG24 (0,21–0,24 mm²);776;735;100;500;1400;XR w podstawie + wtyk przy silniku;"kolor wiązki; żyłę oznaczyć koszulką B+"
+W58;silnik J1 B-;U2:B-;M2:B-;1;silnik_J1;czerwony;AWG24 (0,21–0,24 mm²);776;735;100;500;1400;XR w podstawie + wtyk przy silniku;"kolor wiązki; żyłę oznaczyć koszulką B-"
+W59;silnik J2 A+;U3:A+;M3:A+;1;silnik_J2;pomarańczowy;AWG24 (0,21–0,24 mm²);1077;1036;100;500;1700;XR w podstawie + wtyk przy silniku;"kolor wiązki; żyłę oznaczyć koszulką A+"
+W60;silnik J2 A-;U3:A-;M3:A-;1;silnik_J2;pomarańczowy;AWG24 (0,21–0,24 mm²);1077;1036;100;500;1700;XR w podstawie + wtyk przy silniku;"kolor wiązki; żyłę oznaczyć koszulką A-"
+W61;silnik J2 B+;U3:B+;M3:B+;1;silnik_J2;pomarańczowy;AWG24 (0,21–0,24 mm²);1077;1036;100;500;1700;XR w podstawie + wtyk przy silniku;"kolor wiązki; żyłę oznaczyć koszulką B+"
+W62;silnik J2 B-;U3:B-;M3:B-;1;silnik_J2;pomarańczowy;AWG24 (0,21–0,24 mm²);1077;1036;100;500;1700;XR w podstawie + wtyk przy silniku;"kolor wiązki; żyłę oznaczyć koszulką B-"
+W63;silnik J3 (TOOL) A+;U4:A+;M4:A+;1;silnik_J3;żółty;AWG24 (0,21–0,24 mm²);1406;1364;100;500;2050;XR w podstawie + wtyk przy silniku;"kolor wiązki; żyłę oznaczyć koszulką A+"
+W64;silnik J3 (TOOL) A-;U4:A-;M4:A-;1;silnik_J3;żółty;AWG24 (0,21–0,24 mm²);1406;1364;100;500;2050;XR w podstawie + wtyk przy silniku;"kolor wiązki; żyłę oznaczyć koszulką A-"
+W65;silnik J3 (TOOL) B+;U4:B+;M4:B+;1;silnik_J3;żółty;AWG24 (0,21–0,24 mm²);1406;1364;100;500;2050;XR w podstawie + wtyk przy silniku;"kolor wiązki; żyłę oznaczyć koszulką B+"
+W66;silnik J3 (TOOL) B-;U4:B-;M4:B-;1;silnik_J3;żółty;AWG24 (0,21–0,24 mm²);1406;1364;100;500;2050;XR w podstawie + wtyk przy silniku;"kolor wiązki; żyłę oznaczyć koszulką B-"
+W71;krańcówka Z sygnał (NC);A1:D18;S_Z:NC;1;krancowka_Z;zielony;AWG24 (0,21–0,24 mm²);299;268;100;500;900;XR w podstawie + wtyk przy czujniku;skręcić z W72
+W72;krańcówka Z masa (C);XG:5;S_Z:C;1;krancowka_Z;zielony;AWG24 (0,21–0,24 mm²);299;268;100;500;900;XR w podstawie + wtyk przy czujniku;skręcić z W71
+W73;krańcówka J1 sygnał (NC);A1:D2;S_J1:NC;1;krancowka_J1;jasnozielony;AWG24 (0,21–0,24 mm²);814;765;100;500;1450;XR w podstawie + wtyk przy czujniku;skręcić z W74
+W74;krańcówka J1 masa (C);XG:6;S_J1:C;1;krancowka_J1;jasnozielony;AWG24 (0,21–0,24 mm²);814;765;100;500;1450;XR w podstawie + wtyk przy czujniku;skręcić z W73
+W75;krańcówka J2 sygnał (NC);A1:D3;S_J2:NC;1;krancowka_J2;turkusowy;AWG24 (0,21–0,24 mm²);1141;1097;100;500;1750;XR w podstawie + wtyk przy czujniku;skręcić z W76
+W76;krańcówka J2 masa (C);XG:7;S_J2:C;1;krancowka_J2;turkusowy;AWG24 (0,21–0,24 mm²);1141;1097;100;500;1750;XR w podstawie + wtyk przy czujniku;skręcić z W75
+W81;serwo PWM;A1:D44 (przez R1 330 Ω);M5:SIG (pomarańczowy);1;serwo;niebieski;AWG24 (0,21–0,24 mm²);1614;1577;100;500;2250;XR + JR 3-pin;skręcić z W83
+W82;serwo +5 V;G1:OUT+;M5:V+ (czerwony);1;serwo;niebieski;AWG24 (0,21–0,24 mm²);1614;1577;100;500;2250;XR + JR 3-pin;
+W83;serwo GND;G1:OUT-;M5:GND (brązowy);1;serwo;niebieski;AWG24 (0,21–0,24 mm²);1614;1577;100;500;2250;XR + JR 3-pin;
+W84;wspólna masa serwa;G1:OUT-;XG:8;1;skrzynka;czarny;0,75 mm²;;;;;;tulejka;jeden punkt połączenia mas
+W91;OPCJA hamulec Z +;XP:6;Y1:+ (z diodą D1);1;skrzynka;czerwony;0,5 mm²;;;;;;tulejka;"tylko z silnikiem Z z hamulcem 24 V; trasa poza modelem"
+W92;OPCJA hamulec Z -;XM:8;Y1:-;1;skrzynka;czarny;0,5 mm²;;;;;;tulejka;jw.
