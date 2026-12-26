@@ -1,0 +1,1264 @@
+{
+ "konwencje": "mm, deg; uklad bazy: poczatek na osi J1 na wysokosci z=0 modelu (spod slupkow), X od kolumny, Z w gore; J1,J2,J3 dodatnie CCW z gory; J3 wzgledem czlonu 2; stol: z_stol = z + 20; E=1 oznacza J2>=0",
+ "parametry": {
+  "L1": 139.93,
+  "L2": 140.0,
+  "h_kolnierza": 207.35,
+  "tcp_od_kolnierza": -115.0,
+  "blat_z": -20.0,
+  "limity": {
+   "J1": [
+    -105.5,
+    107.0
+   ],
+   "J2": [
+    -114.0,
+    117.0
+   ],
+   "J3": [
+    -180.0,
+    180.0
+   ],
+   "Z": [
+    -104.0,
+    162.0
+   ]
+  }
+ },
+ "fk": [
+  {
+   "id": "FK01",
+   "J1": 0,
+   "J2": 0,
+   "J3": 0,
+   "Z": 0,
+   "kolnierz_xyz": [
+    279.93,
+    0.0,
+    207.35
+   ],
+   "tcp_chwytaka_xyz": [
+    279.93,
+    0.0,
+    92.35
+   ],
+   "kolnierz_stol_z": 227.35,
+   "tcp_stol_z": 112.35,
+   "phi_deg": 0,
+   "kierunek_szczek_deg": 90,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK02",
+   "J1": 0,
+   "J2": 0,
+   "J3": 0,
+   "Z": -104,
+   "kolnierz_xyz": [
+    279.93,
+    0.0,
+    103.35
+   ],
+   "tcp_chwytaka_xyz": [
+    279.93,
+    0.0,
+    -11.65
+   ],
+   "kolnierz_stol_z": 123.35,
+   "tcp_stol_z": 8.35,
+   "phi_deg": 0,
+   "kierunek_szczek_deg": 90,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK03",
+   "J1": 0,
+   "J2": 0,
+   "J3": 0,
+   "Z": 162,
+   "kolnierz_xyz": [
+    279.93,
+    0.0,
+    369.35
+   ],
+   "tcp_chwytaka_xyz": [
+    279.93,
+    0.0,
+    254.35
+   ],
+   "kolnierz_stol_z": 389.35,
+   "tcp_stol_z": 274.35,
+   "phi_deg": 0,
+   "kierunek_szczek_deg": 90,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK04",
+   "J1": 30,
+   "J2": 45,
+   "J3": 0,
+   "Z": 50,
+   "kolnierz_xyz": [
+    157.4176,
+    205.1946,
+    257.35
+   ],
+   "tcp_chwytaka_xyz": [
+    157.4176,
+    205.1946,
+    142.35
+   ],
+   "kolnierz_stol_z": 277.35,
+   "tcp_stol_z": 162.35,
+   "phi_deg": 75,
+   "kierunek_szczek_deg": 165,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK05",
+   "J1": -30,
+   "J2": -45,
+   "J3": 0,
+   "Z": 50,
+   "kolnierz_xyz": [
+    157.4176,
+    -205.1946,
+    257.35
+   ],
+   "tcp_chwytaka_xyz": [
+    157.4176,
+    -205.1946,
+    142.35
+   ],
+   "kolnierz_stol_z": 277.35,
+   "tcp_stol_z": 162.35,
+   "phi_deg": -75,
+   "kierunek_szczek_deg": 15,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK06",
+   "J1": 30,
+   "J2": -45,
+   "J3": 15,
+   "Z": 20,
+   "kolnierz_xyz": [
+    256.4126,
+    33.7303,
+    227.35
+   ],
+   "tcp_chwytaka_xyz": [
+    256.4126,
+    33.7303,
+    112.35
+   ],
+   "kolnierz_stol_z": 247.35,
+   "tcp_stol_z": 132.35,
+   "phi_deg": 0,
+   "kierunek_szczek_deg": 90,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK07",
+   "J1": -30,
+   "J2": 45,
+   "J3": -15,
+   "Z": 20,
+   "kolnierz_xyz": [
+    256.4126,
+    -33.7303,
+    227.35
+   ],
+   "tcp_chwytaka_xyz": [
+    256.4126,
+    -33.7303,
+    112.35
+   ],
+   "kolnierz_stol_z": 247.35,
+   "tcp_stol_z": 132.35,
+   "phi_deg": 0,
+   "kierunek_szczek_deg": 90,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK08",
+   "J1": 90,
+   "J2": 0,
+   "J3": 0,
+   "Z": 0,
+   "kolnierz_xyz": [
+    0.0,
+    279.93,
+    207.35
+   ],
+   "tcp_chwytaka_xyz": [
+    0.0,
+    279.93,
+    92.35
+   ],
+   "kolnierz_stol_z": 227.35,
+   "tcp_stol_z": 112.35,
+   "phi_deg": 90,
+   "kierunek_szczek_deg": -180,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK09",
+   "J1": -90,
+   "J2": 0,
+   "J3": 0,
+   "Z": 0,
+   "kolnierz_xyz": [
+    0.0,
+    -279.93,
+    207.35
+   ],
+   "tcp_chwytaka_xyz": [
+    0.0,
+    -279.93,
+    92.35
+   ],
+   "kolnierz_stol_z": 227.35,
+   "tcp_stol_z": 112.35,
+   "phi_deg": -90,
+   "kierunek_szczek_deg": 0,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK10",
+   "J1": 0,
+   "J2": 90,
+   "J3": 0,
+   "Z": 0,
+   "kolnierz_xyz": [
+    139.93,
+    140.0,
+    207.35
+   ],
+   "tcp_chwytaka_xyz": [
+    139.93,
+    140.0,
+    92.35
+   ],
+   "kolnierz_stol_z": 227.35,
+   "tcp_stol_z": 112.35,
+   "phi_deg": 90,
+   "kierunek_szczek_deg": -180,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK11",
+   "J1": 0,
+   "J2": -90,
+   "J3": 0,
+   "Z": 0,
+   "kolnierz_xyz": [
+    139.93,
+    -140.0,
+    207.35
+   ],
+   "tcp_chwytaka_xyz": [
+    139.93,
+    -140.0,
+    92.35
+   ],
+   "kolnierz_stol_z": 227.35,
+   "tcp_stol_z": 112.35,
+   "phi_deg": -90,
+   "kierunek_szczek_deg": 0,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK12",
+   "J1": 45,
+   "J2": 90,
+   "J3": -135,
+   "Z": 100,
+   "kolnierz_xyz": [
+    -0.0495,
+    197.9404,
+    307.35
+   ],
+   "tcp_chwytaka_xyz": [
+    -0.0495,
+    197.9404,
+    192.35
+   ],
+   "kolnierz_stol_z": 327.35,
+   "tcp_stol_z": 212.35,
+   "phi_deg": 0,
+   "kierunek_szczek_deg": 90,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK13",
+   "J1": -45,
+   "J2": -90,
+   "J3": 135,
+   "Z": 100,
+   "kolnierz_xyz": [
+    -0.0495,
+    -197.9404,
+    307.35
+   ],
+   "tcp_chwytaka_xyz": [
+    -0.0495,
+    -197.9404,
+    192.35
+   ],
+   "kolnierz_stol_z": 327.35,
+   "tcp_stol_z": 212.35,
+   "phi_deg": 0,
+   "kierunek_szczek_deg": 90,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK14",
+   "J1": 60,
+   "J2": -90,
+   "J3": 30,
+   "Z": -50,
+   "kolnierz_xyz": [
+    191.2086,
+    51.1829,
+    157.35
+   ],
+   "tcp_chwytaka_xyz": [
+    191.2086,
+    51.1829,
+    42.35
+   ],
+   "kolnierz_stol_z": 177.35,
+   "tcp_stol_z": 62.35,
+   "phi_deg": 0,
+   "kierunek_szczek_deg": 90,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK15",
+   "J1": -60,
+   "J2": 90,
+   "J3": -30,
+   "Z": -50,
+   "kolnierz_xyz": [
+    191.2086,
+    -51.1829,
+    157.35
+   ],
+   "tcp_chwytaka_xyz": [
+    191.2086,
+    -51.1829,
+    42.35
+   ],
+   "kolnierz_stol_z": 177.35,
+   "tcp_stol_z": 62.35,
+   "phi_deg": 0,
+   "kierunek_szczek_deg": 90,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK16",
+   "J1": 107,
+   "J2": 0,
+   "J3": 0,
+   "Z": 0,
+   "kolnierz_xyz": [
+    -81.8436,
+    267.6984,
+    207.35
+   ],
+   "tcp_chwytaka_xyz": [
+    -81.8436,
+    267.6984,
+    92.35
+   ],
+   "kolnierz_stol_z": 227.35,
+   "tcp_stol_z": 112.35,
+   "phi_deg": 107,
+   "kierunek_szczek_deg": -163,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK17",
+   "J1": -105.5,
+   "J2": 0,
+   "J3": 0,
+   "Z": 0,
+   "kolnierz_xyz": [
+    -74.808,
+    -269.7491,
+    207.35
+   ],
+   "tcp_chwytaka_xyz": [
+    -74.808,
+    -269.7491,
+    92.35
+   ],
+   "kolnierz_stol_z": 227.35,
+   "tcp_stol_z": 112.35,
+   "phi_deg": -105.5,
+   "kierunek_szczek_deg": -15.5,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK18",
+   "J1": 0,
+   "J2": 117,
+   "J3": 0,
+   "Z": 0,
+   "kolnierz_xyz": [
+    76.3713,
+    124.7409,
+    207.35
+   ],
+   "tcp_chwytaka_xyz": [
+    76.3713,
+    124.7409,
+    92.35
+   ],
+   "kolnierz_stol_z": 227.35,
+   "tcp_stol_z": 112.35,
+   "phi_deg": 117,
+   "kierunek_szczek_deg": -153,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK19",
+   "J1": 0,
+   "J2": -114,
+   "J3": 0,
+   "Z": 0,
+   "kolnierz_xyz": [
+    82.9869,
+    -127.8964,
+    207.35
+   ],
+   "tcp_chwytaka_xyz": [
+    82.9869,
+    -127.8964,
+    92.35
+   ],
+   "kolnierz_stol_z": 227.35,
+   "tcp_stol_z": 112.35,
+   "phi_deg": -114,
+   "kierunek_szczek_deg": -24,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK20",
+   "J1": 107,
+   "J2": -114,
+   "J3": 180,
+   "Z": -104,
+   "kolnierz_xyz": [
+    98.0449,
+    116.754,
+    103.35
+   ],
+   "tcp_chwytaka_xyz": [
+    98.0449,
+    116.754,
+    -11.65
+   ],
+   "kolnierz_stol_z": 123.35,
+   "tcp_stol_z": 8.35,
+   "phi_deg": 173,
+   "kierunek_szczek_deg": -97,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK21",
+   "J1": -105.5,
+   "J2": 117,
+   "J3": -180,
+   "Z": 162,
+   "kolnierz_xyz": [
+    99.7948,
+    -106.9293,
+    369.35
+   ],
+   "tcp_chwytaka_xyz": [
+    99.7948,
+    -106.9293,
+    254.35
+   ],
+   "kolnierz_stol_z": 389.35,
+   "tcp_stol_z": 274.35,
+   "phi_deg": -168.5,
+   "kierunek_szczek_deg": -78.5,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK22",
+   "J1": 75,
+   "J2": 75,
+   "J3": 90,
+   "Z": 10,
+   "kolnierz_xyz": [
+    -85.027,
+    205.162,
+    217.35
+   ],
+   "tcp_chwytaka_xyz": [
+    -85.027,
+    205.162,
+    102.35
+   ],
+   "kolnierz_stol_z": 237.35,
+   "tcp_stol_z": 122.35,
+   "phi_deg": -120,
+   "kierunek_szczek_deg": -30,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK23",
+   "J1": -75,
+   "J2": -75,
+   "J3": -90,
+   "Z": 10,
+   "kolnierz_xyz": [
+    -85.027,
+    -205.162,
+    217.35
+   ],
+   "tcp_chwytaka_xyz": [
+    -85.027,
+    -205.162,
+    102.35
+   ],
+   "kolnierz_stol_z": 237.35,
+   "tcp_stol_z": 122.35,
+   "phi_deg": 120,
+   "kierunek_szczek_deg": -150,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK24",
+   "J1": 100,
+   "J2": 60,
+   "J3": 0,
+   "Z": -90,
+   "kolnierz_xyz": [
+    -155.8556,
+    185.687,
+    117.35
+   ],
+   "tcp_chwytaka_xyz": [
+    -155.8556,
+    185.687,
+    2.35
+   ],
+   "kolnierz_stol_z": 137.35,
+   "tcp_stol_z": 22.35,
+   "phi_deg": 160,
+   "kierunek_szczek_deg": -110,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK25",
+   "J1": -100,
+   "J2": -60,
+   "J3": 0,
+   "Z": -90,
+   "kolnierz_xyz": [
+    -155.8556,
+    -185.687,
+    117.35
+   ],
+   "tcp_chwytaka_xyz": [
+    -155.8556,
+    -185.687,
+    2.35
+   ],
+   "kolnierz_stol_z": 137.35,
+   "tcp_stol_z": 22.35,
+   "phi_deg": -160,
+   "kierunek_szczek_deg": -70,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK26",
+   "J1": 10,
+   "J2": 20,
+   "J3": 30,
+   "Z": 40,
+   "kolnierz_xyz": [
+    259.0477,
+    94.2986,
+    247.35
+   ],
+   "tcp_chwytaka_xyz": [
+    259.0477,
+    94.2986,
+    132.35
+   ],
+   "kolnierz_stol_z": 267.35,
+   "tcp_stol_z": 152.35,
+   "phi_deg": 60,
+   "kierunek_szczek_deg": 150,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK27",
+   "J1": -12.5,
+   "J2": 33.3,
+   "J3": -66.6,
+   "Z": 77.7,
+   "kolnierz_xyz": [
+    267.4887,
+    19.4286,
+    285.05
+   ],
+   "tcp_chwytaka_xyz": [
+    267.4887,
+    19.4286,
+    170.05
+   ],
+   "kolnierz_stol_z": 305.05,
+   "tcp_stol_z": 190.05,
+   "phi_deg": -45.8,
+   "kierunek_szczek_deg": 44.2,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK28",
+   "J1": 50,
+   "J2": 100,
+   "J3": 0,
+   "Z": 0,
+   "kolnierz_xyz": [
+    -31.2983,
+    177.1926,
+    207.35
+   ],
+   "tcp_chwytaka_xyz": [
+    -31.2983,
+    177.1926,
+    92.35
+   ],
+   "kolnierz_stol_z": 227.35,
+   "tcp_stol_z": 112.35,
+   "phi_deg": 150,
+   "kierunek_szczek_deg": -120,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK29",
+   "J1": 85,
+   "J2": 97,
+   "J3": 0,
+   "Z": 0,
+   "kolnierz_xyz": [
+    -127.719,
+    134.5116,
+    207.35
+   ],
+   "tcp_chwytaka_xyz": [
+    -127.719,
+    134.5116,
+    92.35
+   ],
+   "kolnierz_stol_z": 227.35,
+   "tcp_stol_z": 112.35,
+   "phi_deg": -178,
+   "kierunek_szczek_deg": -88,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  },
+  {
+   "id": "FK30",
+   "J1": 85,
+   "J2": 100,
+   "J3": 0,
+   "Z": 0,
+   "kolnierz_xyz": [
+    -127.2716,
+    127.1957,
+    207.35
+   ],
+   "tcp_chwytaka_xyz": [
+    -127.2716,
+    127.1957,
+    92.35
+   ],
+   "kolnierz_stol_z": 227.35,
+   "tcp_stol_z": 112.35,
+   "phi_deg": -175,
+   "kierunek_szczek_deg": -85,
+   "kolizja_J1J2_bez_chwytaka": true,
+   "kolizja_J1J2_z_chwytakiem": true,
+   "w_limitach": true
+  },
+  {
+   "id": "FK31",
+   "J1": 90,
+   "J2": 93,
+   "J3": 0,
+   "Z": 0,
+   "kolnierz_xyz": [
+    -139.8081,
+    132.603,
+    207.35
+   ],
+   "tcp_chwytaka_xyz": [
+    -139.8081,
+    132.603,
+    92.35
+   ],
+   "kolnierz_stol_z": 227.35,
+   "tcp_stol_z": 112.35,
+   "phi_deg": -177,
+   "kierunek_szczek_deg": -87,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": true,
+   "w_limitach": true
+  },
+  {
+   "id": "FK32",
+   "J1": 100,
+   "J2": -110,
+   "J3": 45,
+   "Z": -95,
+   "kolnierz_xyz": [
+    113.5745,
+    113.4934,
+    112.35
+   ],
+   "tcp_chwytaka_xyz": [
+    113.5745,
+    113.4934,
+    -2.65
+   ],
+   "kolnierz_stol_z": 132.35,
+   "tcp_stol_z": 17.35,
+   "phi_deg": 35,
+   "kierunek_szczek_deg": 125,
+   "kolizja_J1J2_bez_chwytaka": false,
+   "kolizja_J1J2_z_chwytakiem": false,
+   "w_limitach": true
+  }
+ ],
+ "ik": [
+  {
+   "id": "IK01",
+   "opis": "obie konfiguracje, srodek",
+   "x": 200,
+   "y": 0,
+   "z": 0,
+   "E": 1,
+   "J1": -44.4147,
+   "J2": 88.8014,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "OK"
+  },
+  {
+   "id": "IK02",
+   "opis": "obie konfiguracje, srodek",
+   "x": 200,
+   "y": 0,
+   "z": 0,
+   "E": 0,
+   "J1": 44.4147,
+   "J2": -88.8014,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "OK"
+  },
+  {
+   "id": "IK03",
+   "opis": "obie konfiguracje, lewa strona",
+   "x": 120,
+   "y": 180,
+   "z": 0,
+   "E": 1,
+   "J1": 16.9052,
+   "J2": 78.786,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "OK"
+  },
+  {
+   "id": "IK04",
+   "opis": "obie konfiguracje, lewa strona",
+   "x": 120,
+   "y": 180,
+   "z": 0,
+   "E": 0,
+   "J1": 95.7147,
+   "J2": -78.786,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "OK"
+  },
+  {
+   "id": "IK05",
+   "opis": "obie konfiguracje, prawa strona",
+   "x": 120,
+   "y": -180,
+   "z": 0,
+   "E": 1,
+   "J1": -95.7147,
+   "J2": 78.786,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "OK"
+  },
+  {
+   "id": "IK06",
+   "opis": "obie konfiguracje, prawa strona",
+   "x": 120,
+   "y": -180,
+   "z": 0,
+   "E": 0,
+   "J1": -16.9052,
+   "J2": -78.786,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "OK"
+  },
+  {
+   "id": "IK07",
+   "opis": "pelny wyprost",
+   "x": 279.93,
+   "y": 0,
+   "z": 0,
+   "E": 1,
+   "J1": 0.0,
+   "J2": 0.0,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "OK"
+  },
+  {
+   "id": "IK08",
+   "opis": "pelny wyprost",
+   "x": 279.93,
+   "y": 0,
+   "z": 0,
+   "E": 0,
+   "J1": 0.0,
+   "J2": -0.0,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "OK"
+  },
+  {
+   "id": "IK09",
+   "opis": "poza zasiegiem",
+   "x": 281,
+   "y": 0,
+   "z": 0,
+   "E": 1,
+   "J1": null,
+   "J2": null,
+   "status_bez_chwytaka": "OUT_OF_REACH",
+   "status_z_chwytakiem": "OUT_OF_REACH"
+  },
+  {
+   "id": "IK10",
+   "opis": "poza zasiegiem",
+   "x": 281,
+   "y": 0,
+   "z": 0,
+   "E": 0,
+   "J1": null,
+   "J2": null,
+   "status_bez_chwytaka": "OUT_OF_REACH",
+   "status_z_chwytakiem": "OUT_OF_REACH"
+  },
+  {
+   "id": "IK11",
+   "opis": "poza zasiegiem po skosie",
+   "x": 200,
+   "y": 200,
+   "z": 0,
+   "E": 1,
+   "J1": null,
+   "J2": null,
+   "status_bez_chwytaka": "OUT_OF_REACH",
+   "status_z_chwytakiem": "OUT_OF_REACH"
+  },
+  {
+   "id": "IK12",
+   "opis": "poza zasiegiem po skosie",
+   "x": 200,
+   "y": 200,
+   "z": 0,
+   "E": 0,
+   "J1": null,
+   "J2": null,
+   "status_bez_chwytaka": "OUT_OF_REACH",
+   "status_z_chwytakiem": "OUT_OF_REACH"
+  },
+  {
+   "id": "IK13",
+   "opis": "za blisko: wymaga |J2| > limit",
+   "x": 100,
+   "y": 0,
+   "z": 0,
+   "E": 1,
+   "J1": -69.1072,
+   "J2": 138.1394,
+   "status_bez_chwytaka": "JOINT_LIMIT",
+   "status_z_chwytakiem": "JOINT_LIMIT"
+  },
+  {
+   "id": "IK14",
+   "opis": "za blisko: wymaga |J2| > limit",
+   "x": 100,
+   "y": 0,
+   "z": 0,
+   "E": 0,
+   "J1": 69.1072,
+   "J2": -138.1394,
+   "status_bez_chwytaka": "JOINT_LIMIT",
+   "status_z_chwytakiem": "JOINT_LIMIT"
+  },
+  {
+   "id": "IK15",
+   "opis": "strefa kolumny",
+   "x": -60,
+   "y": 0,
+   "z": 0,
+   "E": 1,
+   "J1": 102.3115,
+   "J2": 155.2465,
+   "status_bez_chwytaka": "EXCLUSION_ZONE",
+   "status_z_chwytakiem": "EXCLUSION_ZONE"
+  },
+  {
+   "id": "IK16",
+   "opis": "strefa kolumny",
+   "x": -60,
+   "y": 0,
+   "z": 0,
+   "E": 0,
+   "J1": 257.6885,
+   "J2": -155.2465,
+   "status_bez_chwytaka": "EXCLUSION_ZONE",
+   "status_z_chwytakiem": "EXCLUSION_ZONE"
+  },
+  {
+   "id": "IK17",
+   "opis": "tuz na limicie J1 max",
+   "x": -81.3763,
+   "y": 267.8408,
+   "z": 0,
+   "E": 1,
+   "J1": 106.8811,
+   "J2": 0.0379,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "OK"
+  },
+  {
+   "id": "IK18",
+   "opis": "tuz na limicie J1 max",
+   "x": -81.3763,
+   "y": 267.8408,
+   "z": 0,
+   "E": 0,
+   "J1": 106.9189,
+   "J2": -0.0379,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "OK"
+  },
+  {
+   "id": "IK19",
+   "opis": "tuz za limitem J1 max",
+   "x": -14.1331,
+   "y": 270.022,
+   "z": 0,
+   "E": 1,
+   "J1": 77.9923,
+   "J2": 30.0,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "OK"
+  },
+  {
+   "id": "IK20",
+   "opis": "tuz za limitem J1 max",
+   "x": -14.1331,
+   "y": 270.022,
+   "z": 0,
+   "E": 0,
+   "J1": 108.0,
+   "J2": -30.0,
+   "status_bez_chwytaka": "JOINT_LIMIT",
+   "status_z_chwytakiem": "JOINT_LIMIT"
+  },
+  {
+   "id": "IK21",
+   "opis": "tuz na limicie J2 max",
+   "x": 76.5891,
+   "y": 124.8517,
+   "z": 0,
+   "E": 1,
+   "J1": 0.0,
+   "J2": 116.9,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "OK"
+  },
+  {
+   "id": "IK22",
+   "opis": "tuz na limicie J2 max",
+   "x": 76.5891,
+   "y": 124.8517,
+   "z": 0,
+   "E": 0,
+   "J1": 116.9467,
+   "J2": -116.9,
+   "status_bez_chwytaka": "JOINT_LIMIT",
+   "status_z_chwytakiem": "JOINT_LIMIT"
+  },
+  {
+   "id": "IK23",
+   "opis": "tuz za limitem J2 max",
+   "x": 74.204,
+   "y": 123.6127,
+   "z": 0,
+   "E": 1,
+   "J1": 0.0,
+   "J2": 118.0,
+   "status_bez_chwytaka": "JOINT_LIMIT",
+   "status_z_chwytakiem": "JOINT_LIMIT"
+  },
+  {
+   "id": "IK24",
+   "opis": "tuz za limitem J2 max",
+   "x": 74.204,
+   "y": 123.6127,
+   "z": 0,
+   "E": 0,
+   "J1": 118.0477,
+   "J2": -118.0,
+   "status_bez_chwytaka": "JOINT_LIMIT",
+   "status_z_chwytakiem": "JOINT_LIMIT"
+  },
+  {
+   "id": "IK25",
+   "opis": "tuz na limicie J2 min",
+   "x": 83.2102,
+   "y": -127.9956,
+   "z": 0,
+   "E": 1,
+   "J1": -113.944,
+   "J2": 113.9,
+   "status_bez_chwytaka": "JOINT_LIMIT",
+   "status_z_chwytakiem": "JOINT_LIMIT"
+  },
+  {
+   "id": "IK26",
+   "opis": "tuz na limicie J2 min",
+   "x": 83.2102,
+   "y": -127.9956,
+   "z": 0,
+   "E": 0,
+   "J1": -0.0,
+   "J2": -113.9,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "OK"
+  },
+  {
+   "id": "IK27",
+   "opis": "tuz za limitem J2 min",
+   "x": 79.6584,
+   "y": -126.3619,
+   "z": 0,
+   "E": 1,
+   "J1": -115.5454,
+   "J2": 115.5,
+   "status_bez_chwytaka": "JOINT_LIMIT",
+   "status_z_chwytakiem": "JOINT_LIMIT"
+  },
+  {
+   "id": "IK28",
+   "opis": "tuz za limitem J2 min",
+   "x": 79.6584,
+   "y": -126.3619,
+   "z": 0,
+   "E": 0,
+   "J1": 0.0,
+   "J2": -115.5,
+   "status_bez_chwytaka": "JOINT_LIMIT",
+   "status_z_chwytakiem": "JOINT_LIMIT"
+  },
+  {
+   "id": "IK29",
+   "opis": "kolizja z rama (J1=95,J2=100)",
+   "x": -147.4253,
+   "y": 103.1629,
+   "z": 0,
+   "E": 1,
+   "J1": 95.0,
+   "J2": 100.0,
+   "status_bez_chwytaka": "EXCLUSION_ZONE",
+   "status_z_chwytakiem": "EXCLUSION_ZONE"
+  },
+  {
+   "id": "IK30",
+   "opis": "kolizja z rama (J1=95,J2=100)",
+   "x": -147.4253,
+   "y": 103.1629,
+   "z": 0,
+   "E": 0,
+   "J1": 195.0341,
+   "J2": -100.0,
+   "status_bez_chwytaka": "EXCLUSION_ZONE",
+   "status_z_chwytakiem": "EXCLUSION_ZONE"
+  },
+  {
+   "id": "IK31",
+   "opis": "granica kolizji: bez chwytaka OK, z chwytakiem nie",
+   "x": -139.9787,
+   "y": 137.4867,
+   "z": 0,
+   "E": 1,
+   "J1": 90.0,
+   "J2": 91.0,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "EXCLUSION_ZONE"
+  },
+  {
+   "id": "IK32",
+   "opis": "granica kolizji: bez chwytaka OK, z chwytakiem nie",
+   "x": -139.9787,
+   "y": 137.4867,
+   "z": 0,
+   "E": 0,
+   "J1": 181.0291,
+   "J2": -91.0,
+   "status_bez_chwytaka": "JOINT_LIMIT",
+   "status_z_chwytakiem": "JOINT_LIMIT"
+  },
+  {
+   "id": "IK33",
+   "opis": "lustro kolizji (J1=-95,J2=-100)",
+   "x": -147.4253,
+   "y": -103.1629,
+   "z": 0,
+   "E": 1,
+   "J1": -195.0341,
+   "J2": 100.0,
+   "status_bez_chwytaka": "EXCLUSION_ZONE",
+   "status_z_chwytakiem": "EXCLUSION_ZONE"
+  },
+  {
+   "id": "IK34",
+   "opis": "lustro kolizji (J1=-95,J2=-100)",
+   "x": -147.4253,
+   "y": -103.1629,
+   "z": 0,
+   "E": 0,
+   "J1": -95.0,
+   "J2": -100.0,
+   "status_bez_chwytaka": "EXCLUSION_ZONE",
+   "status_z_chwytakiem": "EXCLUSION_ZONE"
+  },
+  {
+   "id": "IK35",
+   "opis": "niskie Z nad podstawa",
+   "x": 60,
+   "y": 170,
+   "z": -100,
+   "E": 1,
+   "J1": 20.6344,
+   "J2": 99.8171,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "EXCLUSION_ZONE"
+  },
+  {
+   "id": "IK36",
+   "opis": "niskie Z nad podstawa",
+   "x": 60,
+   "y": 170,
+   "z": -100,
+   "E": 0,
+   "J1": 120.4855,
+   "J2": -99.8171,
+   "status_bez_chwytaka": "JOINT_LIMIT",
+   "status_z_chwytakiem": "JOINT_LIMIT"
+  },
+  {
+   "id": "IK37",
+   "opis": "niskie Z poza podstawa",
+   "x": 200,
+   "y": 50,
+   "z": -100,
+   "E": 1,
+   "J1": -28.5468,
+   "J2": 85.1397,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "OK"
+  },
+  {
+   "id": "IK38",
+   "opis": "niskie Z poza podstawa",
+   "x": 200,
+   "y": 50,
+   "z": -100,
+   "E": 0,
+   "J1": 56.6193,
+   "J2": -85.1397,
+   "status_bez_chwytaka": "OK",
+   "status_z_chwytakiem": "OK"
+  }
+ ],
+ "porownanie_z_repo": {
+  "fk_kinematics_mm": 5.99e-05,
+  "fk_sim": 5.99e-05,
+  "fk_sim_phi_deg": 2.84e-14,
+  "ik_kinematics_mm_deg": 4.55e-05,
+  "ik_sim_deg": 4.55e-05,
+  "status_niezgodne": []
+ }
+}
