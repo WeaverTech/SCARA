@@ -88,14 +88,16 @@ Stan projektu: robot w wersji v25 nie był jeszcze składany. Pewność: kolejno
 
 ## 9. Przewody (najpierw przewlec, potem zaciskać)
 XH/PH/Dupont nie przejdą przez zamknięte ogniwa, peszel i rurkę. Żyły opisać na obu końcach przed przewleczeniem.
+
 1. Od złączy XR w podstawie po spodzie ramy i słupku; silnik Z i krańcówka Z osobno.
 2. Przez prowadnik (15 ogniw, zamknięte); uchwyty po wydrukowaniu (stały na słupku M5×10, ruchomy 2× M3×10 na wózku).
 3. Na wózku kończą się silnik J1 i krańcówka J1.
 4. Peszel Ø13 → tuleja w pokrywie J1 → klips. Dalej: silnik J2, J3, serwo, krańcówka J2.
 5. Człon 1 listwami; kończą się silnik J2 i krańcówka J2. Silnik J3 i serwo (7 żył) przez rurkę J2 do tacy i członu 2 (klipsy klejone).
 6. Serwo przez otwór koła J3 (Ø8,5) z pętlą zapasu.
+
 - Próba przed osłonami: zasilanie silników odłączone, ręcznie J1, J2, J3 od końca do końca; ciągłość każdej żyły przez 500 wolnych cykli; obejrzeć izolację. Nie ściskać opaską w peszlu, rurce J2 ani osi J3.
-- Kontrola: przy Z = −104 i +164 pętla prowadnika swobodna.
+- Kontrola: przy Z = −104 i +162 pętla prowadnika swobodna.
 - Typowy błąd: za krótka pętla w osi J3 lub J1.
 
 ![Przekrój osi](img/montaz_przekroj_osi.jpg)
