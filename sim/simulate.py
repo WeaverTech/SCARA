@@ -4,6 +4,7 @@ Tryby:
   python simulate.py            # okno GUI (wymaga srodowiska graficznego)
   python simulate.py --headless # bez okna (walidacja URDF + FK), do CI/serwera
   python simulate.py --demo     # przejazd po przykladowej trajektorii
+  python simulate.py --gripper  # model z chwytakiem (scara_chwytak.urdf)
 
 Mapowanie stawow URDF:
   z_lift (prismatic), shoulder, elbow, tool (revolute)
@@ -19,9 +20,9 @@ import time
 import pybullet as p
 import pybullet_data
 
-from kinematics import JointState, Pose, ScaraKinematics
+from kinematics import GEOMETRY, JointState, Pose, ScaraKinematics
 
-URDF_PATH = os.path.join(os.path.dirname(__file__), "scara.urdf")
+URDF_DIR = os.path.dirname(os.path.abspath(__file__))
 JOINT_NAMES = ["z_lift", "shoulder", "elbow", "tool"]
 
 
@@ -33,8 +34,10 @@ def connect(headless: bool) -> int:
     return cid
 
 
-def load_robot() -> tuple[int, dict]:
-    robot = p.loadURDF(URDF_PATH, useFixedBase=True)
+def load_robot(gripper: bool = False) -> tuple[int, dict]:
+    name = "scara_chwytak.urdf" if gripper else "scara.urdf"
+    robot = p.loadURDF(os.path.join(URDF_DIR, name), useFixedBase=True)
+    print(f"Zaladowano URDF: {name}")
     joint_index = {}
     for j in range(p.getNumJoints(robot)):
         info = p.getJointInfo(robot, j)
@@ -104,13 +107,14 @@ def main() -> None:
                         help="tryb bez okna (DIRECT)")
     parser.add_argument("--demo", action="store_true",
                         help="przejazd po przykladowej trajektorii")
+    parser.add_argument("--gripper", action="store_true",
+                        help="model z zalozonym chwytakiem")
     args = parser.parse_args()
 
-    kin = ScaraKinematics()
+    kin = ScaraKinematics(tool=args.gripper)
     connect(headless=args.headless)
-    robot, joint_index = load_robot()
+    robot, joint_index = load_robot(args.gripper)
 
-    print(f"Zaladowano URDF: {URDF_PATH}")
     print(f"Liczba stawow: {p.getNumJoints(robot)}")
     for name in JOINT_NAMES:
         assert name in joint_index, f"Brak stawu '{name}' w URDF!"
@@ -123,11 +127,13 @@ def main() -> None:
         p.stepSimulation()
     pose = kin.forward(q)
     tcp = tcp_world_position(robot)
-    # Pozycja analityczna jest wzgledem osi barku; przesuwamy o offset Z.
-    expected_x = kin.z_offset + 0.025 + pose.x  # offset kolumny + offset barku
+    # Pozycja analityczna jest wzgledem osi J1 i pozycji 0 osi Z.
+    tip_z = (GEOMETRY.tool_tcp_z_mm if args.gripper else GEOMETRY.tip_z_mm) / 1000.0
+    error = math.dist(tcp, (kin.z_offset + pose.x, pose.y, tip_z + pose.z))
     print(f"FK analityczna (uklad barku): x={pose.x:.4f} y={pose.y:.4f}")
     print(f"TCP w swiecie (PyBullet):     x={tcp[0]:.4f} y={tcp[1]:.4f} "
           f"z={tcp[2]:.4f}")
+    print(f"Blad polozenia koncowki: {error * 1000:.2f} mm")
 
     if args.demo:
         print("=== DEMO: trajektoria z IK ===")

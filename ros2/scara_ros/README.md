@@ -20,7 +20,9 @@ Node `scara_driver` łączy firmware SCARA-FW 2.6 z ROS 2. Nie zmienia ani firmw
 | `~/estop` | `std_srvs/Trigger` | `ESTOP`: natychmiast, odłącza J1, J2 i TOOL (Z zostaje pod prądem); działa także w trakcie `~/home` |
 | `~/enable` | `std_srvs/Trigger` | `ENABLE`: załączenie sterowników po `ESTOP` |
 
-Parametry: `port` (`sim` albo np. `/dev/ttyACM0`), `baud` (115200), `rate_hz` (20), `elbow_up` (true).
+Parametry: `port` (`sim` albo np. `/dev/ttyACM0`), `baud` (115200), `rate_hz` (20), `elbow_up` (true), `keep_orientation` (false; `~/move_to` nie obraca wtedy narzędzia razem z ramieniem).
+
+Launch `bringup.launch.py` ma też `gripper:=true`: model `scara_chwytak.urdf`, w którym `tool_tip` to koniec palców, a nie kołnierz.
 
 ## Budowanie i uruchomienie
 

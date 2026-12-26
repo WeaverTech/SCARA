@@ -31,8 +31,6 @@ Agent od software dopisuje tu pytania. Czat projektowy odpowiada i, jeśli trzeb
 **P13. Odwrócenie kierunku osi.** Jest tylko `J2_DIR_INVERTED`. Przekładnia cykloidalna odwraca obrót, więc kierunek J1 też jest niepewny; to samo dotyczy Z i TOOL. Propozycja: taka sama stała dla każdej osi. — zadaje: czat projektowy.
   *Stan w kodzie (agent software):* każda oś ma stałą `<OŚ>_DIR_INVERTED` w `config.h`, wszystkie 0. Zostaje sprawdzenie `JOGR` na robocie przed pierwszym `HOME`.
 
-**P14. URDF.** Wysokości i masy w `sim/scara.urdf` są umowne: TCP przy Z = 0 wychodzi 0,103 m, a model ma kołnierz na 0,207 m i końce palców na 0,092 m. Wartości są w YAML (`kinematyka.wysokosci_przy_Z0_mm`, `masy`). — zadaje: czat projektowy.
-
 **P15. Sprzętowy E-STOP.** Po odcięciu 24 V Arduino nadal uważa osie za zbazowane, a Z mogła opaść. Czy dodać wejście ze stykiem pomocniczym przekaźnika K1, które unieważnia bazowanie? Wymaga nowego pinu. — zadaje: czat projektowy.
 
 ## Zamknięte
@@ -55,3 +53,6 @@ Agent od software dopisuje tu pytania. Czat projektowy odpowiada i, jeśli trzeb
 
 **P12. Orientacja narzędzia.** `MOVE … T` i ruch liniowy nie kompensują J1 + J2, więc chwytak obraca się razem z ramieniem. Do przenoszenia detali potrzebne jest `J3 = phi − J1 − J2` (`KINEMATYKA.md`, pkt 4), z uwzględnieniem limitu ±180° i skrętu przewodu. Propozycja: osobny tryb, żeby nie zmienić znaczenia istniejących programów. — zadaje: czat projektowy.
   *Stan w kodzie (agent software):* `MOVE … P<phi>` w firmware 2.6 (T bez zmian); w panelu tryb dla jogu XY i osobno dla każdego kroku programu. Gdy utrzymanie orientacji wymaga J3 poza ±180° albo skrętu przewodu ponad 180°, ruch jest odrzucany przed startem.
+
+**P14. URDF.** Wysokości i masy w `sim/scara.urdf` są umowne: TCP przy Z = 0 wychodzi 0,103 m, a model ma kołnierz na 0,207 m i końce palców na 0,092 m. Wartości są w YAML (`kinematyka.wysokosci_przy_Z0_mm`, `masy`). — zadaje: czat projektowy.
+  *Stan w kodzie (agent software):* `sim/make_urdf.py` generuje z YAML `scara.urdf` (bez chwytaka) i `scara_chwytak.urdf`. Kołnierz i końce palców zgadzają się z `wektory_testowe.json` do 0,01 mm. Przegub J1 leży 0,148 m od osi śruby, bez dawnego dodatku 0,025 m.

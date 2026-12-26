@@ -1,10 +1,13 @@
 """Testy kinematyki SCARA: round-trip FK/IK, limity, mapowanie krokow."""
 
+import json
 import math
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import numpy as np
 import pytest
+import yaml
 
 from kinematics import (
     GEOMETRY,
@@ -17,6 +20,9 @@ from kinematics import (
     Pose,
     ScaraKinematics,
 )
+
+
+HERE = Path(__file__).resolve().parent
 
 
 @pytest.fixture
@@ -43,22 +49,95 @@ def test_geometry_matches_yaml():
     assert abs(kin.l1 - kin.l2) * 1000.0 == pytest.approx(0.070, abs=1e-6)
 
 
-def test_urdf_matches_yaml(kin):
-    """URDF jest pisany recznie - dlugosci i limity musza zgadzac sie z YAML."""
-    root = ET.parse(Path(__file__).with_name("scara.urdf")).getroot()
-    joints = {j.get("name"): j for j in root.iter("joint")}
+def load_urdf(name):
+    root = ET.parse(HERE / name).getroot()
+    return ({x.get("name"): x for x in root.iter("link")},
+            {x.get("name"): x for x in root.iter("joint")})
 
-    def x_of(name):
-        return float(joints[name].find("origin").get("xyz").split()[0])
 
-    assert x_of("shoulder") == pytest.approx(kin.z_offset)
-    assert x_of("elbow") == pytest.approx(kin.l1)
-    assert x_of("tool") == pytest.approx(kin.l2)
-    for name, limits in (("z_lift", kin.z_limits), ("shoulder", kin.theta1_limits),
-                         ("elbow", kin.theta2_limits), ("tool", kin.theta_tool_limits)):
-        lim = joints[name].find("limit")
-        got = (float(lim.get("lower")), float(lim.get("upper")))
-        assert got == pytest.approx(limits, abs=1e-4), name
+def xyz(element):
+    return tuple(float(v) for v in element.find("origin").get("xyz").split())
+
+
+def urdf_fk(joints, q, link="tool_tip"):
+    """Polozenie czlonu w ukladzie world: przejscie po stawach od konca do world."""
+    by_child = {j.find("child").get("link"): j for j in joints.values()}
+    x, y, z = 0.0, 0.0, 0.0
+    while link != "world":
+        joint = by_child[link]
+        angle = q.get(joint.get("name"), 0.0)
+        if joint.get("type") == "prismatic":
+            z += angle
+        elif joint.get("type") == "revolute":
+            x, y = (x * math.cos(angle) - y * math.sin(angle),
+                    x * math.sin(angle) + y * math.cos(angle))
+        ox, oy, oz = xyz(joint)
+        x, y, z = x + ox, y + oy, z + oz
+        link = joint.find("parent").get("link")
+    return x, y, z
+
+
+URDFS = pytest.mark.parametrize("name, tip", [("scara.urdf", "kolnierz_xyz"),
+                                              ("scara_chwytak.urdf", "tcp_chwytaka_xyz")])
+
+
+def test_urdf_files_are_current():
+    """Po zmianie YAML trzeba uruchomic python3 sim/make_urdf.py."""
+    import make_urdf
+    for name, gripper in make_urdf.FILES.items():
+        assert (HERE / name).read_text(encoding="utf-8") == make_urdf.build(gripper), name
+
+
+@URDFS
+def test_urdf_limits(kin, name, tip):
+    _, joints = load_urdf(name)
+    for joint, limits in (("z_lift", kin.z_limits), ("shoulder", kin.theta1_limits),
+                          ("elbow", kin.theta2_limits), ("tool", kin.theta_tool_limits)):
+        lim = joints[joint].find("limit")
+        assert (float(lim.get("lower")), float(lim.get("upper"))) == pytest.approx(limits, abs=1e-4)
+
+
+@URDFS
+def test_urdf_tip_matches_model_vectors(name, tip):
+    """Koncowka URDF == wektory policzone z modelu (x, y i wysokosc), 0.01 mm."""
+    _, joints = load_urdf(name)
+    vectors = json.loads((HERE.parent / "config" / "wektory_testowe.json").read_text("utf-8"))
+    for v in vectors["fk"]:
+        q = {"z_lift": v["Z"] / 1000, "shoulder": math.radians(v["J1"]),
+             "elbow": math.radians(v["J2"]), "tool": math.radians(v["J3"])}
+        x, y, z = (c * 1000 for c in urdf_fk(joints, q))
+        assert (x - GEOMETRY.column_offset_mm, y, z) == pytest.approx(v[tip], abs=0.01), v["id"]
+    assert urdf_fk(joints, {}, "table")[2] == pytest.approx(-0.020)
+
+
+@URDFS
+def test_urdf_masses_from_yaml(name, tip):
+    links, joints = load_urdf(name)
+    masses = yaml.safe_load(
+        (HERE.parent / "config" / "geometria_robota.yaml").read_text("utf-8"))["masy"]
+    names = {"base_column": "rama", "z_carriage": "wozek", "link1": "czlon1",
+             "link2": "czlon2", "tool_link": "j3"}
+    if "chwytak" in name:
+        names["gripper"] = "chwytak"
+    total = 0.0
+    for link, key in names.items():
+        inertial, want = links[link].find("inertial"), masses[key]
+        mass = float(inertial.find("mass").get("value"))
+        assert mass == want["masa_kg"]
+        total += mass
+        # Srodek masy wzgledem osi, od ktorej liczy go YAML (rama i wozek: os J1).
+        shift = GEOMETRY.column_offset_mm / 1000 if key in ("rama", "wozek") else 0.0
+        x, y, z = xyz(inertial)
+        assert (x - shift, y, z) == pytest.approx(want["srodek_masy_m"], abs=1e-6)
+        i = {k: float(v) for k, v in inertial.find("inertia").attrib.items()}
+        assert i == pytest.approx({k: float(v) for k, v in want["bezwladnosc_kgm2"].items()})
+        # Tensor fizycznie mozliwy: dodatni i z nierownoscia trojkata.
+        tensor = np.array([[i["ixx"], i["ixy"], i["ixz"]], [i["ixy"], i["iyy"], i["iyz"]],
+                           [i["ixz"], i["iyz"], i["izz"]]])
+        e = sorted(np.linalg.eigvalsh(tensor))
+        assert e[0] > 0 and e[0] + e[1] > e[2] * 0.999, key
+    if "chwytak" in name:
+        assert total == pytest.approx(masses["razem_kg"], abs=0.002)
 
 
 def test_new_limits(kin):

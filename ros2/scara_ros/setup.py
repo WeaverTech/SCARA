@@ -15,7 +15,7 @@ setup(
         ("share/ament_index/resource_index/packages", [f"resource/{package_name}"]),
         (f"share/{package_name}", ["package.xml"]),
         (f"share/{package_name}/launch", glob("launch/*.launch.py")),
-        (f"share/{package_name}/urdf", ["../../sim/scara.urdf"]),
+        (f"share/{package_name}/urdf", ["../../sim/scara.urdf", "../../sim/scara_chwytak.urdf"]),
         # sim_backend/geometry.py czyta stad geometrie po instalacji
         (f"share/{package_name}/config", ["../../config/geometria_robota.yaml"]),
     ],

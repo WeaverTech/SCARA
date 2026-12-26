@@ -67,4 +67,4 @@ Wcześniejsza propozycja, zastąpiona przez V3 z YAML. Przy wałkach 12 mm, woln
 
 ## Po pomiarze
 
-Najpierw YAML (czat projektowy), potem dwa miejsca pisane ręcznie: `src/main/config.h` i `sim/scara.urdf`. Python bierze wartości z YAML sam. Rozjazd wykryją `tests/firmware` i `sim/test_kinematics.py`. Na koniec wpis w tabeli wyżej, że wartość jest zmierzona.
+Najpierw YAML (czat projektowy), potem ręcznie `src/main/config.h`, a URDF przez `python3 sim/make_urdf.py`. Python bierze wartości z YAML sam. Rozjazd wykryją `tests/firmware` i `sim/test_kinematics.py`. Na koniec wpis w tabeli wyżej, że wartość jest zmierzona.

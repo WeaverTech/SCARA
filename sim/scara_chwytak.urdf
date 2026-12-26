@@ -1,0 +1,241 @@
+<?xml version="1.0"?>
+<!--
+  Robot SCARA z chwytakiem A. PLIK GENEROWANY: sim/make_urdf.py, nie edytowac recznie.
+  Dane: config/geometria_robota.yaml, wersja 5 (z modelu i obliczen, niezmierzone).
+
+    world
+      +- (fixed)      base_column          rama
+      |     +- (z_lift, prismatic)  z_carriage   wozek, sruba T8x8
+      |           +- (shoulder, revolute)  link1    J1, cykloidalna 20:1
+      |                 +- (elbow, revolute)  link2    J2, pasek 60/16
+      |                       +- (tool, revolute)  tool_link  J3, pasek 60/16
+      |                             +- (fixed)  gripper
+      |                             +- (fixed)  tool_tip   koniec palcow
+      +- (fixed)      table                blat stolu pod osia J1
+
+  Metry, radiany. world: x, y na osi sruby Z, z = 0 modelu (spod slupkow).
+  Uklady czlonow leza na z = 0 modelu przy Z = 0. Limity = limity programowe firmware.
+  Masy sa szacunkiem, bez ladunku.
+-->
+<robot name="scara">
+
+  <material name="alu"><color rgba="0.25 0.25 0.27 1"/></material>
+
+  <material name="carriage"><color rgba="0.85 0.85 0.88 1"/></material>
+
+  <material name="arm"><color rgba="0.90 0.90 0.92 1"/></material>
+
+  <material name="forearm"><color rgba="0.75 0.78 0.82 1"/></material>
+
+  <material name="tool"><color rgba="0.20 0.55 0.90 1"/></material>
+
+  <link name="world"/>
+
+  <link name="base_column">
+    <visual>
+      <origin xyz="-0.023 -0.0825 0.27315" rpy="0 0 0"/>
+      <geometry><box size="0.02 0.02 0.5463"/></geometry>
+      <material name="alu"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.023 0.0825 0.27315" rpy="0 0 0"/>
+      <geometry><box size="0.02 0.02 0.5463"/></geometry>
+      <material name="alu"/>
+    </visual>
+    <visual>
+      <origin xyz="0.067 -0.0825 0.27315" rpy="0 0 0"/>
+      <geometry><box size="0.02 0.02 0.5463"/></geometry>
+      <material name="alu"/>
+    </visual>
+    <visual>
+      <origin xyz="0.067 0.0825 0.27315" rpy="0 0 0"/>
+      <geometry><box size="0.02 0.02 0.5463"/></geometry>
+      <material name="alu"/>
+    </visual>
+    <visual>
+      <origin xyz="0.037 0 -0.01" rpy="0 0 0"/>
+      <geometry><box size="0.3 0.265 0.02"/></geometry>
+      <material name="alu"/>
+    </visual>
+    <collision>
+      <origin xyz="-0.023 -0.0825 0.27315" rpy="0 0 0"/>
+      <geometry><box size="0.02 0.02 0.5463"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.023 0.0825 0.27315" rpy="0 0 0"/>
+      <geometry><box size="0.02 0.02 0.5463"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.067 -0.0825 0.27315" rpy="0 0 0"/>
+      <geometry><box size="0.02 0.02 0.5463"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.067 0.0825 0.27315" rpy="0 0 0"/>
+      <geometry><box size="0.02 0.02 0.5463"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.037 0 -0.01" rpy="0 0 0"/>
+      <geometry><box size="0.3 0.265 0.02"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.0202 -0.0005 0.2363" rpy="0 0 0"/>
+      <mass value="3.244"/>
+      <inertia ixx="0.144" ixy="-7.29e-05" ixz="0.00339" iyy="0.141" iyz="-0.000158" izz="0.0226"/>
+    </inertial>
+  </link>
+
+  <joint name="base_fixed" type="fixed">
+    <parent link="world"/>
+    <child link="base_column"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <link name="table"/>
+
+  <joint name="table_fixed" type="fixed">
+    <parent link="world"/>
+    <child link="table"/>
+    <origin xyz="0.148 0 -0.02" rpy="0 0 0"/>
+  </joint>
+
+  <link name="z_carriage">
+    <visual>
+      <origin xyz="0.038 0 0.215" rpy="0 0 0"/>
+      <geometry><box size="0.142 0.143 0.14"/></geometry>
+      <material name="carriage"/>
+    </visual>
+    <visual>
+      <origin xyz="0.1 0 0.2325" rpy="0 0 0"/>
+      <geometry><box size="0.164 0.068 0.049"/></geometry>
+      <material name="carriage"/>
+    </visual>
+    <collision>
+      <origin xyz="0.038 0 0.215" rpy="0 0 0"/>
+      <geometry><box size="0.142 0.143 0.14"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.1 0 0.2325" rpy="0 0 0"/>
+      <geometry><box size="0.164 0.068 0.049"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.0621 -0.0004 0.2306" rpy="0 0 0"/>
+      <mass value="1.497"/>
+      <inertia ixx="0.00392" ixy="-3.83e-05" ixz="-0.000585" iyy="0.00679" iyz="-1.14e-05" izz="0.00558"/>
+    </inertial>
+  </link>
+
+  <joint name="z_lift" type="prismatic">
+    <parent link="base_column"/>
+    <child link="z_carriage"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-0.1040" upper="0.1620" effort="50" velocity="0.05"/>
+  </joint>
+
+  <link name="link1">
+    <visual>
+      <origin xyz="0.069965 0 0.27385" rpy="0 0 0"/>
+      <geometry><box size="0.21373 0.0738 0.034"/></geometry>
+      <material name="arm"/>
+    </visual>
+    <collision>
+      <origin xyz="0.069965 0 0.27385" rpy="0 0 0"/>
+      <geometry><box size="0.21373 0.0738 0.034"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.0762 -0.0001 0.2754" rpy="0 0 0"/>
+      <mass value="0.895"/>
+      <inertia ixx="0.00102" ixy="5.14e-07" ixz="-0.000121" iyy="0.00344" iyz="-2.72e-06" izz="0.00294"/>
+    </inertial>
+  </link>
+
+  <joint name="shoulder" type="revolute">
+    <parent link="z_carriage"/>
+    <child link="link1"/>
+    <origin xyz="0.148 0 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.8413" upper="1.8675" effort="20" velocity="1"/>
+  </joint>
+
+  <link name="link2">
+    <visual>
+      <origin xyz="0.07 0 0.22685" rpy="0 0 0"/>
+      <geometry><box size="0.21 0.07 0.034"/></geometry>
+      <material name="forearm"/>
+    </visual>
+    <collision>
+      <origin xyz="0.07 0 0.22685" rpy="0 0 0"/>
+      <geometry><box size="0.21 0.07 0.034"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.0708 0.0001 0.2441" rpy="0 0 0"/>
+      <mass value="0.634"/>
+      <inertia ixx="0.000481" ixy="-3.04e-08" ixz="5.31e-05" iyy="0.0018" iyz="9.25e-08" izz="0.00168"/>
+    </inertial>
+  </link>
+
+  <joint name="elbow" type="revolute">
+    <parent link="link1"/>
+    <child link="link2"/>
+    <origin xyz="0.13993 0 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.9897" upper="2.0420" effort="20" velocity="1"/>
+  </joint>
+
+  <link name="tool_link">
+    <visual>
+      <origin xyz="0 0 0.2259" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.0224" length="0.037"/></geometry>
+      <material name="tool"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.2259" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.0224" length="0.037"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.0001 0.0001 0.2252" rpy="0 0 0"/>
+      <mass value="0.031"/>
+      <inertia ixx="7.42e-06" ixy="-1.39e-08" ixz="7.77e-08" iyy="7.39e-06" iyz="1.53e-07" izz="6.51e-06"/>
+    </inertial>
+  </link>
+
+  <joint name="tool" type="revolute">
+    <parent link="link2"/>
+    <child link="tool_link"/>
+    <origin xyz="0.14 0 0" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-3.1416" upper="3.1416" effort="10" velocity="2"/>
+  </joint>
+
+  <link name="gripper">
+    <visual>
+      <origin xyz="0 0 0.14985" rpy="0 0 0"/>
+      <geometry><box size="0.0394 0.08 0.115"/></geometry>
+      <material name="tool"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.14985" rpy="0 0 0"/>
+      <geometry><box size="0.0394 0.08 0.115"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0 0.0015 0.1594" rpy="0 0 0"/>
+      <mass value="0.074"/>
+      <inertia ixx="6.56e-05" ixy="-2.31e-07" ixz="-1.36e-12" iyy="4.25e-05" iyz="-1.91e-06" izz="3.38e-05"/>
+    </inertial>
+  </link>
+
+  <joint name="gripper_fixed" type="fixed">
+    <parent link="tool_link"/>
+    <child link="gripper"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <link name="tool_tip"/>
+
+  <joint name="tcp_fixed" type="fixed">
+    <parent link="tool_link"/>
+    <child link="tool_tip"/>
+    <origin xyz="0 0 0.09235" rpy="0 0 0"/>
+  </joint>
+
+</robot>
