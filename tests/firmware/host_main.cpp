@@ -182,6 +182,7 @@ int main(int argc, char** argv) {
     C(TOOL_CABLE_MAX_DEG); C(JAW_MAX_SPREAD_MM); C(JAW_MM_PER_DEG);
     C(JAW_SERVO_CLOSED_DEG); C(JAW_SERVO_DIR); C(GRIPPER_MOUNTED);
     C(COLLISION_EPS_DEG); C(HOMING_MAX_ABS_J1_DEG);
+    C(TOOL_HOMING_MAX_ABS_J1_DEG); C(TOOL_HOMING_MAX_ABS_J2_DEG);
     for (const CollisionRow& row : COLLISION_TABLE)
       printf("COLLISION_TABLE[%g] %.6f\n", row.j1Abs, row.j2Max);
     C(HOMING_DIR_J1); C(HOMING_DIR_J2); C(HOMING_DIR_Z);

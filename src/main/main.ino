@@ -27,7 +27,8 @@
 //                                      SPEED=.. GRIP=.. JAW=<rozstaw mm>
 //                                      [TWIST=<skret przewodu J3, gdy inny niz TOOL>]
 //    HOME                        homing wszystkich osi (Z -> J2 -> J2 na 0 -> J1);
-//                                z chwytakiem po Z najpierw podniesienie Z na 0
+//                                z chwytakiem po Z najpierw podniesienie Z na 0,
+//                                a start tylko przy |J1| i |J2| <= 45 st.
 //    HOME J1|J2|Z                homing jednej osi (po HOME J2 lokiec wraca na 0;
 //                                HOME J1 wymaga wczesniejszego HOME J2)
 //    SETHOME                     homing reczny: biezaca pozycja wszystkich osi
@@ -95,6 +96,9 @@ bool homedZ = false;
 // J1 mialo juz odniesienie od wlaczenia zasilania, wiec licznik krokow jest dobrym
 // oszacowaniem pozycji nawet po ESTOP / LIMIT_HIT (gdy homedJ1 = false).
 bool j1Referenced = false;
+// To samo dla J2. Po przerwanym pierwszym HOME licznik J2 jest liczony od polozenia
+// startowego (patrz homeJ2).
+bool j2Referenced = false;
 bool motionDoneReported = true;
 
 // Flagi ustawiane w ISR krancowek. Poza homingiem trafienie krancowki
@@ -539,14 +543,20 @@ bool homeJ1() {
 
 bool homeJ2() {
   if (!ELBOW_PRESENT) {
-    homedJ2 = true;
+    homedJ2 = j2Referenced = true;
     axisJ2.setPosition(0);
     return true;
   }
+  const long start = axisJ2.position();
   homedJ2 = homeAxisBlocking(
       axisJ2, LIMIT_PIN_J2, HOMING_DIR_J2,
       lroundf(J2_HOME_POS_DEG * STEPS_PER_DEG_J2), HOMING_TRAVEL_J2,
       HOMING_BACKOFF_J2, HOMING_SEEK_SPEED_J2, HOMING_LATCH_SPEED_J2);
+  // Pierwszy najazd nieudany: J2 stoi w nieznanym miejscu, ale droga od startu jest
+  // znana, a start miescil sie w +-45 st. Licznik od startu w +-45 st. oznacza wiec
+  // J2 w +-90 st., a chwytak siega nad podstawe dopiero od 91 st.
+  if (!homedJ2 && !j2Referenced) axisJ2.setPosition(axisJ2.position() - start);
+  j2Referenced = true;
   return homedJ2 && moveJ2ToZero();
 }
 
@@ -563,6 +573,23 @@ bool shoulderClearForJ2Homing() {
 bool prepareShoulderForJ2Homing() {
   if (shoulderClearForJ2Homing()) return true;
   if (!homedJ1 || !homedJ2) return false;  // pozycja niepewna - nie ruszamy sami
+  moveAxisTo(axisJ1, 0);
+  return waitForStop();
+}
+
+// Z chwytakiem: czy Z moze zjechac do krancowki. Nieznany kat (brak odniesienia od
+// wlaczenia zasilania) sprawdza operator - TODO geometria P10: niesprawdzone na robocie.
+bool armClearForToolHoming() {
+  return (!j1Referenced ||
+          fabsf(j1Degrees()) <= TOOL_HOMING_MAX_ABS_J1_DEG + COLLISION_EPS_DEG) &&
+         (!j2Referenced ||
+          fabsf(j2Degrees()) <= TOOL_HOMING_MAX_ABS_J2_DEG + COLLISION_EPS_DEG);
+}
+
+// Zbazowany robot sam ustawia ramie na wprost: Z w gore, J2 na 0, J1 na 0.
+bool prepareArmForToolHoming() {
+  if (!GRIPPER_MOUNTED || armClearForToolHoming()) return true;
+  if (!raiseForTool() || !moveJ2ToZero()) return false;
   moveAxisTo(axisJ1, 0);
   return waitForStop();
 }
@@ -756,11 +783,9 @@ void commandHome(const char* args) {
       sendErr(F("NOT_HOMED"), F("najpierw HOME Z (chwytak musi byc nad podstawa)"));
       return;
     }
-    // TODO geometria P10: gdy katy sa nieznane, zlozone ramie sprawdza operator.
-    if ((all || onlyZ) && homedJ1 && homedJ2 &&
-        tcpDistanceToBase(j1Degrees(), j2Degrees()) <= 0.0f) {
+    if ((all || onlyZ) && !armClearForToolHoming() && !(all && allHomed())) {
       sendErr(F("HOMING_FAIL"),
-              F("Z opuscilaby chwytak na podstawe - najpierw wyprostuj JOG J2 0"));
+              F("chwytak: ENABLE i ustaw JOGR J1 i J2 w +-45 st., zanim Z zjedzie"));
       return;
     }
   }
@@ -776,7 +801,7 @@ void commandHome(const char* args) {
   bool ok = true;
   if (all) {
     // YAML: bazowanie.kolejnosc = Z, [z chwytakiem Z na 0,] J2, J2 na 0, J1.
-    ok = homeZ() && prepareShoulderForJ2Homing() && homeJ2() && homeJ1();
+    ok = prepareArmForToolHoming() && homeZ() && prepareShoulderForJ2Homing() && homeJ2() && homeJ1();
   } else if (onlyZ) {
     ok = homeZ();
   } else if (onlyJ1) {
@@ -1021,7 +1046,7 @@ void commandSetHome(const char* args) {
     axisZ.setPosition(lroundf(Z_HOME_POS_MM * STEPS_PER_MM_Z));
     setToolPosition(0.0f);
     homedJ1 = homedZ = j1Referenced = true;
-    homedJ2 = true;
+    homedJ2 = j2Referenced = true;
     sendOk();
     return;
   }
@@ -1033,7 +1058,7 @@ void commandSetHome(const char* args) {
   } else if (strcmp(axisName, "J2") == 0) {
     const float pos = isnan(value) ? J2_HOME_POS_DEG : value;
     axisJ2.setPosition(lroundf(pos * STEPS_PER_DEG_J2));
-    homedJ2 = true;
+    homedJ2 = j2Referenced = true;
   } else if (strcmp(axisName, "Z") == 0) {
     const float pos = isnan(value) ? Z_HOME_POS_MM : value;
     axisZ.setPosition(lroundf(pos * STEPS_PER_MM_Z));

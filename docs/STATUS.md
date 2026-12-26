@@ -45,7 +45,7 @@ Ruch, który wszedłby w strefę kolizji, jest odrzucany w całości z `ERR EXCL
 
 - limity J2 po stronie ramy na tabelę `narzedzie.limit_J2_deg` (np. 89° zamiast 93° przy \|J1\| = 90°),
 - przy Z < −88 mm zakaz TCP w prostokącie x ≤ 84, \|y\| ≤ 178 mm, sprawdzany dla całego ruchu,
-- bazowanie: Z → Z na 0 → J2 → J2 na 0 → J1.
+- bazowanie: Z → Z na 0 → J2 → J2 na 0 → J1, a start tylko przy |J1| i |J2| ≤ 45°.
 
 Kąt zera i kierunek serwa (`JAW_SERVO_CLOSED_DEG`, `JAW_SERVO_DIR`) trzeba ustawić na robocie. J3 nie skręca przewodu o więcej niż 180° od położenia, w którym stało przy starcie Arduino (P9).
 

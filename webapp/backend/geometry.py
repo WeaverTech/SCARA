@@ -62,6 +62,8 @@ class Geometry:
     tool_low_z: float       # ponizej tego Z ...
     tool_low_x_max: float   # ... TCP nie moze byc w x <= x_max, |y| <= y_max
     tool_low_y_max: float
+    tool_homing_max_abs_j1: float  # start bazowania z chwytakiem
+    tool_homing_max_abs_j2: float
     tool_homing_z: float    # na tyle podnosi sie Z przed bazowaniem J2
     tool_cable_max: float   # skret J3 od zera przewodu
     jaw_max_spread: float
@@ -221,6 +223,8 @@ def load(path: Optional[Path] = None) -> Geometry:
         tool_low_z=float(low["Z_prog_mm"]),
         tool_low_x_max=float(low["zakaz_TCP"]["x_max"]),
         tool_low_y_max=float(low["zakaz_TCP"]["y_abs_max"]),
+        tool_homing_max_abs_j1=float(tool["bazowanie"]["warunek_startu"]["max_abs_J1_deg"]),
+        tool_homing_max_abs_j2=float(tool["bazowanie"]["warunek_startu"]["max_abs_J2_deg"]),
         tool_homing_z=0.0,  # krok "Z_na_0" w narzedzie.bazowanie.kolejnosc
         tool_cable_max=float(cable["J3"]),
         tool_tcp_z_mm=float(tool["TCP_z_modelu_przy_Z0_mm"]),

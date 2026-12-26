@@ -120,6 +120,7 @@ class SimulatedTransport:
         self.z = _SimAxis(Z_MAX_SPEED / kin.STEPS_PER_MM_Z)
         self.tool = _SimAxis(TOOL_MAX_SPEED / kin.STEPS_PER_DEG_TOOL)
         self.j1_referenced = False  # jak j1Referenced w main.ino
+        self.j2_referenced = False
         self.homed_j1 = False
         self.homed_j2 = False
         self.homed_z = False
@@ -317,15 +318,19 @@ class SimulatedTransport:
             if axis in ("J1", "J2") and not self.homed_z:
                 self._err("NOT_HOMED", "najpierw HOME Z (chwytak musi byc nad podstawa)")
                 return
-            now = time.monotonic()
-            if (axis in ("", "Z") and self.homed_j1 and self.homed_j2
-                    and kin.tcp_distance_to_base(self.j1.position(now),
-                                                 self.j2.position(now)) <= 0):
-                self._err("HOMING_FAIL", "Z opuscilaby chwytak na podstawe - "
-                                         "najpierw wyprostuj JOG J2 0")
+            if (axis in ("", "Z") and not self._arm_clear_for_tool_homing()
+                    and not (axis == "" and self.homed)):
+                self._err("HOMING_FAIL", "chwytak: ENABLE i ustaw JOGR J1 i J2 w +-45 st., "
+                                         "zanim Z zjedzie")
                 return
         self.enabled = True
         self._homing = (axis, time.monotonic() + self.homing_time)
+
+    def _arm_clear_for_tool_homing(self) -> bool:
+        now, eps = time.monotonic(), kin.COLLISION_EPS_DEG
+        j1, j2 = abs(self.j1.position(now)), abs(self.j2.position(now))
+        return ((not self.j1_referenced or j1 <= kin.TOOL_HOMING_MAX_ABS_J1_DEG + eps)
+                and (not self.j2_referenced or j2 <= kin.TOOL_HOMING_MAX_ABS_J2_DEG + eps))
 
     def _finish_homing(self) -> None:
         # Kolejnosc jak w firmware: Z -> [chwytak: Z na 0] -> J2 -> J2 na 0 -> J1.
@@ -341,7 +346,7 @@ class SimulatedTransport:
                     > kin.HOMING_MAX_ABS_J1_DEG + kin.COLLISION_EPS_DEG):
                 self.j1.jump_to(0.0)
             self.j2.jump_to(J2_AFTER_HOMING_DEG)
-            self.homed_j2 = True
+            self.homed_j2 = self.j2_referenced = True
         if axis in ("", "J1"):
             self.j2.jump_to(J2_AFTER_HOMING_DEG)
             self.j1.jump_to(kin.J1_HOME_POS_DEG + HOMING_BACKOFF_J1_DEG)
@@ -367,6 +372,9 @@ class SimulatedTransport:
             self.homed_z = False
         elif axis == "J2":
             self.homed_j2 = False
+            if not self.j2_referenced:
+                self.j2.jump_to(0.0)  # licznik od polozenia startowego
+                self.j2_referenced = True
         else:
             self.homed_j1 = False
             if not self.j1_referenced:
@@ -400,13 +408,13 @@ class SimulatedTransport:
             self.j2.jump_to(J2_SETHOME_ALL_DEG)
             self.z.jump_to(kin.Z_HOME_POS_MM)
             self._set_tool_position(0.0)
-            self.homed = self.j1_referenced = True
+            self.homed = self.j1_referenced = self.j2_referenced = True
         elif axis == "J1":
             self.j1.jump_to(kin.J1_HOME_POS_DEG if value is None else value)
             self.homed_j1 = self.j1_referenced = True
         elif axis == "J2":
             self.j2.jump_to(kin.J2_HOME_POS_DEG if value is None else value)
-            self.homed_j2 = True
+            self.homed_j2 = self.j2_referenced = True
         elif axis == "Z":
             self.z.jump_to(kin.Z_HOME_POS_MM if value is None else value)
             self.homed_z = True

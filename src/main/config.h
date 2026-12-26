@@ -145,6 +145,10 @@ const CollisionRow COLLISION_TABLE[] = {  // YAML: kolizje[1].limit_J2_deg
 // Kolejnosc: Z -> J2 -> J2 na 0 -> J1 (YAML: bazowanie.kolejnosc), a z chwytakiem
 // Z -> Z na 0 -> J2 -> J2 na 0 -> J1 (YAML: narzedzie.bazowanie.kolejnosc).
 #define TOOL_HOMING_Z_MM 0.0f
+// Z zjezdza na dol, zanim znane sa J1 i J2. Przy obu katach w tym zakresie TCP jest
+// poza prostokatem powyzej (YAML: narzedzie.bazowanie.warunek_startu).
+#define TOOL_HOMING_MAX_ABS_J1_DEG 45.0f
+#define TOOL_HOMING_MAX_ABS_J2_DEG 45.0f
 // Kierunek najazdu na krancowke (+1 / -1, w krokach silnika).
 // J2 rusza do krancowki tylko przy |J1| nie wiekszym niz ten kat.
 #define HOMING_MAX_ABS_J1_DEG 45.0f  // YAML: bazowanie.warunek_startu.max_abs_J1_deg
