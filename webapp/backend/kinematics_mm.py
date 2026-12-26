@@ -75,6 +75,40 @@ def inverse(x: float, y: float, elbow_up: bool = True) -> Optional[Tuple[float, 
     return math.degrees(t1), math.degrees(t2)
 
 
+def tool_reachable(tool: float, cable_offset: float = 0.0) -> bool:
+    """Limit osi J3 i skret przewodu (cable_offset = skret minus kat TOOL)."""
+    eps = 0.5 / STEPS_PER_DEG_TOOL
+    return (TOOL_MIN_DEG - eps <= tool <= TOOL_MAX_DEG + eps
+            and abs(tool + cable_offset) <= TOOL_CABLE_MAX_DEG + eps)
+
+
+def shortest_turns(delta: float) -> Tuple[float, ...]:
+    """Najkrotszy obrot rownowazny delta; przy pol obrotu obie strony."""
+    turn = math.fmod(delta, 360.0)
+    if turn > 180.0:
+        turn -= 360.0
+    elif turn < -180.0:
+        turn += 360.0
+    if abs(turn) < 179.95:
+        return (turn,)
+    return (turn, turn - math.copysign(360.0, turn))
+
+
+def tool_for_phi(phi: float, start: Tuple[float, float, float], end: Tuple[float, float],
+                 cable_offset: float = 0.0) -> Optional[float]:
+    """J3 = phi - J1 - J2 osiagane najkrotszym obrotem narzedzia.
+
+    Jak toolForOrientation() w main.ino. start = (J1, J2, J3). None, gdy wymagaloby
+    to J3 poza zakresem, czyli przeskoku o 360 st. w trakcie ruchu.
+    """
+    now = sum(start)
+    for turn in shortest_turns(phi - now):
+        tool = now + turn - end[0] - end[1]
+        if tool_reachable(tool, cable_offset):
+            return tool
+    return None
+
+
 def in_column_exclusion(x: float, y: float) -> bool:
     """Czy punkt lezy w strefie kolizji z kolumna Z (kolumna w (-Z_AXIS_OFFSET_MM, 0))."""
     dx = x + Z_AXIS_OFFSET_MM

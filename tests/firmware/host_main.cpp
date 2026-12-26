@@ -34,6 +34,7 @@ unsigned long millis() { return loops / 4; }
 
 // Najwieksza roznica postepu miedzy osiami jednego ruchu: 0 = jada wspolnie.
 static double desync = 0;
+static double phiMin = 1e9, phiMax = -1e9;  // orientacja narzedzia w trakcie ruchu
 static void motorStep() {
   static long from[4];
   static bool wasMoving = false;
@@ -51,6 +52,9 @@ static void motorStep() {
     motion.step();
     due += motion.intervalTicks() / Motion::TICKS_PER_S;  // ustalony w step()
     motion.planNext();
+    const double phi = j1Degrees() + j2Degrees() + toolDegrees();
+    phiMin = std::fmin(phiMin, phi);
+    phiMax = std::fmax(phiMax, phi);
     double lo = 1, hi = 0;
     for (int i = 0; i < 4; ++i) {
       if (axes[i]->moveSteps() < 200) continue;  // jeden krok to za duza czesc drogi
@@ -205,8 +209,11 @@ int main(int argc, char** argv) {
     Serial.rx.push_back('\n');
     const unsigned long t0 = loops;
     Serial.stallMs = desync = 0;
+    phiMin = 1e9;
+    phiMax = -1e9;
     do tick(); while (anyAxisMoving());
     printf("#TIME ms=%lu desync=%.4f stall=%.2f\n", (loops - t0) / 4, desync, Serial.stallMs);
+    printf("#PHI min=%.3f max=%.3f span=%.3f\n", phiMin, phiMax, std::fmax(0.0, phiMax - phiMin));
     for (int i = 0; i < 40 || statusPending(); ++i) tick();  // 10 ms - potwierdzenie krancowki
     triggers.clear();
     printf("#POS J1=%.2f J2=%.2f Z=%.2f STEPS=%ld,%ld,%ld,%ld EN=%d%d%d%d\n", phys[0], phys[1],

@@ -21,15 +21,17 @@ Zdarzenia (callback on_event, wolany z watkow roboczych):
 
 from __future__ import annotations
 
+import math
+import re
 import time
 from collections import deque
 from threading import Event, Lock, Thread, get_ident
 from typing import Callable, Deque, Dict, Optional, Tuple
 
 from . import kinematics_mm as kin
-from .interpolation import PathError, linear_path
+from .interpolation import Orientation, PathError, linear_path
 from .models import Point, Program
-from .program_check import ProgramError, check_program, travel_z
+from .program_check import ProgramError, check_program, target_phi, travel_z
 from .storage import Storage
 from .transport import open_transport
 
@@ -50,7 +52,8 @@ PING_TIMEOUT = 3.0
 PING_ATTEMPTS = 3
 PING_RETRY_DELAY = 1.5
 # Wersja firmware wymagana przez ten backend (src/main/config.h: FW_VERSION).
-EXPECTED_FW = "SCARA-FW 2.5"
+EXPECTED_FW = "SCARA-FW 2.6"
+HELD_PHI_TOLERANCE_DEG = 0.1  # zaokraglenie J1 + J2 + J3 do krokow
 
 
 class RobotError(RuntimeError):
@@ -137,6 +140,9 @@ class RobotManager:
         self._sequence_thread: Optional[Thread] = None
         self._abort = Event()
         self._run_pause = Event()
+        # Zadane (nie zaokraglone) katy J1, J2, J3 w trakcie programu.
+        self._run_pose: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self._held_phi: Optional[float] = None
         self._run_points: Dict[str, Point] = {}  # punkty sprawdzone przy starcie
         self._motion_error: Optional[str] = None  # LIMIT_HIT / ESTOP / rozlaczenie
 
@@ -593,11 +599,15 @@ class RobotManager:
 
     def move_joint(self, x: float, y: float, z: Optional[float] = None,
                    tool: Optional[float] = None, elbow_up: bool = True,
-                   wait: bool = False) -> Dict[str, float]:
+                   wait: bool = False, phi: Optional[float] = None) -> Dict[str, float]:
+        """phi: orientacja narzedzia zamiast kata TOOL (firmware liczy J3)."""
         cmd = f"MOVE X{x:.3f} Y{y:.3f}"
         if z is not None:
             cmd += f" Z{z:.3f}"
-        if tool is not None:
+        if phi is not None:
+            self._require_orientation()
+            cmd += f" P{phi:.3f}"
+        elif tool is not None:
             cmd += f" T{tool:.3f}"
         cmd += f" E{1 if elbow_up else 0}"
         self._require_free()
@@ -608,8 +618,29 @@ class RobotManager:
             self.wait_done()
         return joints
 
-    def jog_cartesian(self, dx: float, dy: float,
-                      straight_elbow_up: bool = True) -> Dict[str, float]:
+    def _require_orientation(self) -> None:
+        # Starszy firmware ignoruje nieznany parametr P i obrocilby narzedzie.
+        version = re.search(r"SCARA-FW (\d+)\.(\d+)", self._fw_version or "")
+        if version is None or tuple(map(int, version.groups())) < (2, 6):
+            raise RobotError("FW_MISMATCH", "utrzymanie orientacji wymaga firmware 2.6")
+
+    def current_phi(self, status: Optional[Dict] = None) -> float:
+        """Orientacja phi = J1 + J2 + J3 do utrzymania w ruchu recznym.
+
+        Katy ze STATUS sa zaokraglone do krokow. Dopoki orientacja zgadza sie z
+        poprzednio trzymana, liczy sie tamta - inaczej seria jogow by ja przesuwala.
+        """
+        status = status or self._parse_status(self.command("STATUS"))
+        if "x" not in status:
+            raise RobotError("NO_STATUS", "brak aktualnej pozycji robota")
+        phi = status["j1"] + status["j2"] + status["tool"]
+        if (self._held_phi is None
+                or abs(math.remainder(phi - self._held_phi, 360.0)) > HELD_PHI_TOLERANCE_DEG):
+            self._held_phi = phi
+        return self._held_phi
+
+    def jog_cartesian(self, dx: float, dy: float, straight_elbow_up: bool = True,
+                      keep_orientation: bool = False) -> Dict[str, float]:
         """Przesuniecie TCP o (dx, dy) bez zmiany strony lokcia.
 
         Zmiana strony przy malym kroku to duzy, niespodziewany ruch obu ramion.
@@ -619,19 +650,21 @@ class RobotManager:
         if "x" not in now:
             raise RobotError("NO_STATUS", "brak aktualnej pozycji robota")
         elbow_up = straight_elbow_up if abs(now["j2"]) < STRAIGHT_J2_DEG else now["j2"] > 0
-        return self.move_joint(now["x"] + dx, now["y"] + dy, elbow_up=elbow_up)
+        return self.move_joint(now["x"] + dx, now["y"] + dy, elbow_up=elbow_up,
+                               phi=self.current_phi(now) if keep_orientation else None)
 
     def move_linear(self, x: float, y: float, z: Optional[float] = None,
-                    tool: Optional[float] = None, elbow_up: bool = True) -> None:
+                    tool: Optional[float] = None, elbow_up: bool = True,
+                    phi: Optional[float] = None) -> None:
         """Ruch liniowy TCP, blokujacy. Przerwany przez STOP konczy sie bez bledu."""
         if self._in_sequence():
-            self._run_linear(x, y, z, tool, elbow_up)
+            self._run_linear(x, y, z, tool, elbow_up, phi)
             return
         self._claim_sequence("linear")
         self._sequence_ident = get_ident()
         self._sequence_thread = None
         try:
-            self._run_linear(x, y, z, tool, elbow_up)
+            self._run_linear(x, y, z, tool, elbow_up, phi)
         except SequenceAborted:
             pass
         finally:
@@ -639,11 +672,12 @@ class RobotManager:
             self._sequence = None
 
     def start_linear(self, x: float, y: float, z: Optional[float] = None,
-                     tool: Optional[float] = None, elbow_up: bool = True) -> None:
+                     tool: Optional[float] = None, elbow_up: bool = True,
+                     phi: Optional[float] = None) -> None:
         """Ruch liniowy w tle; wynik przychodzi zdarzeniem "linear"."""
         def body() -> None:
             try:
-                self._run_linear(x, y, z, tool, elbow_up)
+                self._run_linear(x, y, z, tool, elbow_up, phi)
                 self._emit({"type": "linear", "state": "finished"})
             except SequenceAborted:
                 self._emit({"type": "linear", "state": "stopped"})
@@ -653,8 +687,13 @@ class RobotManager:
         self._start_sequence("linear", body)
 
     def _run_linear(self, x: float, y: float, z: Optional[float],
-                    tool: Optional[float], elbow_up: bool) -> None:
-        """Walidacja calej trasy, potem segmenty MOVE."""
+                    tool: Optional[float], elbow_up: bool,
+                    phi: Optional[float] = None) -> None:
+        """Walidacja calej trasy, potem segmenty MOVE.
+
+        phi: orientacja prowadzona wzdluz calej prostej; bez niej TOOL obraca sie
+        dopiero w ostatnim segmencie.
+        """
         current = self._parse_status(self.command("STATUS"))
         if "x" not in current:
             raise RobotError("NO_STATUS", "brak aktualnej pozycji robota")
@@ -662,14 +701,17 @@ class RobotManager:
             segments = linear_path(current["x"], current["y"], x, y,
                                    z0=current["z"], z1=z, elbow_up=elbow_up,
                                    start_joints=(current["j1"], current["j2"]),
-                                   tool=self.tool_mounted)
+                                   tool=self.tool_mounted,
+                                   orientation=None if phi is None else Orientation(
+                                       current["tool"], phi,
+                                       current["twist"] - current["tool"]))
         except PathError as exc:
             raise RobotError(exc.code, str(exc))
         for i, seg in enumerate(segments):
             self._pause_point()
             self.move_joint(seg.x, seg.y, z=seg.z,
                             tool=tool if i == len(segments) - 1 else None,
-                            elbow_up=elbow_up, wait=True)
+                            elbow_up=elbow_up, wait=True, phi=seg.phi)
 
     def stop(self) -> None:
         """STOP: hamowanie z rampa i przerwanie programu / ruchu liniowego."""
@@ -704,15 +746,17 @@ class RobotManager:
             raise RobotError("BUSY", "ruch w toku - poczekaj na jego koniec")
         self._run_points = self.check_program(
             program, (status["j1"], status["j2"]), status["z"],
-            cable_offset=status["twist"] - status["tool"])
+            cable_offset=status["twist"] - status["tool"], start_tool=status["tool"])
+        self._run_pose = (status["j1"], status["j2"], status["tool"])
         self._start_sequence("program", lambda: self._run_steps(program))
 
     def check_program(self, program: Program,
                       start: Optional[Tuple[float, float]] = None, start_z: float = 0.0,
-                      cable_offset: float = 0.0) -> Dict[str, Point]:
+                      cable_offset: float = 0.0,
+                      start_tool: float = 0.0) -> Dict[str, Point]:
         try:
             return check_program(program, self._storage.get_point, start, start_z,
-                                 self.tool_mounted, cable_offset)
+                                 self.tool_mounted, cable_offset, start_tool)
         except ProgramError as exc:
             raise RobotError(exc.code, exc.message)
 
@@ -751,20 +795,24 @@ class RobotManager:
             emit("error", str(exc))
 
     def _execute_step(self, step) -> None:
-        if step.type == "move_joint":
+        if step.type in ("move_joint", "move_linear", "move_over"):
             p = self._run_points[step.point]
-            self.move_joint(p.x, p.y, z=p.z, tool=p.tool,
-                            elbow_up=p.elbow_up, wait=True)
-        elif step.type == "move_linear":
-            p = self._run_points[step.point]
-            self.move_linear(p.x, p.y, z=p.z, tool=p.tool, elbow_up=p.elbow_up)
-        elif step.type == "move_over":
-            p = self._run_points[step.point]
-            travel = travel_z(self._parse_status(self.command("STATUS"))["z"],
-                              step.value, p.z)
-            self.jog("Z", travel, wait=True)
-            self.move_joint(p.x, p.y, tool=p.tool, elbow_up=p.elbow_up, wait=True)
-            self.jog("Z", p.z, wait=True)
+            phi = target_phi(step, p, self._run_pose)
+            if step.type == "move_linear":
+                self.move_linear(p.x, p.y, z=p.z, tool=p.tool, elbow_up=p.elbow_up, phi=phi)
+            elif step.type == "move_joint":
+                self.move_joint(p.x, p.y, z=p.z, tool=p.tool, elbow_up=p.elbow_up,
+                                wait=True, phi=phi)
+            else:
+                travel = travel_z(self._parse_status(self.command("STATUS"))["z"],
+                                  step.value, p.z)
+                self.jog("Z", travel, wait=True)
+                self.move_joint(p.x, p.y, tool=p.tool, elbow_up=p.elbow_up,
+                                wait=True, phi=phi)
+                self.jog("Z", p.z, wait=True)
+            joints = kin.inverse(p.x, p.y, p.elbow_up)
+            j3 = p.tool if phi is None else phi - joints[0] - joints[1]
+            self._run_pose = (*joints, j3)
         elif step.type == "move_z":
             if step.value is None:
                 raise RobotError("BAD_PROGRAM", "krok move_z bez wartosci")
@@ -773,6 +821,7 @@ class RobotManager:
             if step.value is None:
                 raise RobotError("BAD_PROGRAM", "krok tool bez wartosci")
             self.jog("TOOL", step.value, wait=True)
+            self._run_pose = (*self._run_pose[:2], step.value)
         elif step.type == "grip":
             self.set_grip(bool(step.value))
             self._abort.wait(0.4)  # czas na ruch serwa chwytaka

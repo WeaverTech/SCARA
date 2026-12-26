@@ -105,14 +105,14 @@ class _SimAxis:
 
 
 class SimulatedTransport:
-    """Symulator firmware SCARA-FW 2.5 na poziomie protokolu liniowego.
+    """Symulator firmware SCARA-FW 2.6 na poziomie protokolu liniowego.
 
     gripper: chwytak zalozony (GRIPPER_MOUNTED w config.h).
     """
 
     def __init__(self, gripper: bool = False) -> None:
         self.gripper = gripper
-        self._out: Deque[str] = deque(["READY SCARA-FW 2.5 (SIM)"])
+        self._out: Deque[str] = deque(["READY SCARA-FW 2.6 (SIM)"])
         self._lock = Lock()
         # Bazowe tempo osi przy 100% (zgodne z config.h: kroki/s / przelicznik).
         self.j1 = _SimAxis(J1_MAX_SPEED / kin.STEPS_PER_DEG_J1)
@@ -239,7 +239,7 @@ class SimulatedTransport:
         if cmd == "PING":
             self._reply("OK PONG")
         elif cmd == "VERSION":
-            self._reply(f"OK SCARA-FW 2.5 (SIM) GRIPPER={int(self.gripper)}")
+            self._reply(f"OK SCARA-FW 2.6 (SIM) GRIPPER={int(self.gripper)}")
         elif cmd == "STATUS":
             self._status(now)
         elif cmd == "SETHOME" or cmd.startswith("SETHOME "):
@@ -472,9 +472,10 @@ class SimulatedTransport:
         y = self._parse_param(args, "Y")
         z = self._parse_param(args, "Z")
         tool = self._parse_param(args, "T")
+        phi = self._parse_param(args, "P")
         elbow = self._parse_param(args, "E")
-        if x is None or y is None:
-            self._err("BAD_CMD", "uzycie: MOVE X<mm> Y<mm> [Z<mm>] [T<deg>] [E0|E1]")
+        if x is None or y is None or (tool is not None and phi is not None):
+            self._err("BAD_CMD", "uzycie: MOVE X<mm> Y<mm> [Z<mm>] [T<deg>|P<deg>] [E0|E1]")
             return
         if kin.in_column_exclusion(x, y):
             self._err("EXCLUSION_ZONE", "punkt w strefie kolizji z kolumna Z")
@@ -497,8 +498,16 @@ class SimulatedTransport:
             return
         if tool is not None and self._twists_cable(tool):
             return
+        if phi is not None:
+            start = (self.j1.position(now), self.j2.position(now), self.tool.position(now))
+            tool = kin.tool_for_phi(phi, start, (j1, j2), self.cable_offset)
+            if tool is None:
+                self._err("JOINT_LIMIT", "orientacja wymaga TOOL poza +-180 st. - "
+                                         "najpierw obroc JOG TOOL")
+                return
         self._start_move(now, (self.j1, j1), (self.j2, j2), (self.z, z), (self.tool, tool))
-        self._reply(f"OK J1={j1:.3f} J2={j2:.3f}")
+        self._reply(f"OK J1={j1:.3f} J2={j2:.3f}"
+                    + (f" TOOL={tool:.3f}" if phi is not None else ""))
 
     def _jog(self, args: str, now: float) -> None:
         if not self.homed:

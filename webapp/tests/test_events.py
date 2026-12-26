@@ -95,7 +95,7 @@ def test_reset_during_program_ends_it(robot):
     with sim._lock:
         sim._stop(time.monotonic())
         sim._done_pending = sim.homed = False
-        sim._out.append("READY SCARA-FW 2.5 (SIM)")
+        sim._out.append("READY SCARA-FW 2.6 (SIM)")
     deadline = time.monotonic() + 2
     while mgr.program_running and time.monotonic() < deadline:
         time.sleep(0.01)

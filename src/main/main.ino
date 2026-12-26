@@ -20,7 +20,7 @@
 //
 //  Komendy:
 //    PING                        -> OK PONG
-//    VERSION                     -> OK <FW_VERSION>   GRIPPER=<0|1> (config.h, obecnie SCARA-FW 2.5;
+//    VERSION                     -> OK <FW_VERSION>   GRIPPER=<0|1> (config.h, obecnie SCARA-FW 2.6;
 //                                GRIPPER=1: limity i bazowanie dla chwytaka)
 //    STATUS                      -> OK STATE=<IDLE|MOVING|HOMING> HOMED=<0|1>
 //                                      X=.. Y=.. Z=.. J1=.. J2=.. TOOL=..
@@ -40,6 +40,10 @@
 //    MOVE X<f> Y<f> [Z<f>] [T<f>] [E0|E1]   ruch IK do punktu (mm/stopnie);
 //                                E0 = lokiec "down", E1 = "up" (domyslnie E1);
 //                                wszystkie osie ruszaja i koncza razem
+//    MOVE ... P<deg> zamiast T   orientacja narzedzia phi = J1 + J2 + TOOL wzgledem
+//                                podstawy; TOOL obraca sie najkrotsza droga i
+//                                kompensuje ramie przez caly ruch. Gdy brakuje na to
+//                                zakresu TOOL (+-180 st.) - ERR JOINT_LIMIT
 //    JOG J1|J2|TOOL <deg>        ruch osi do zadanego kata (bez IK)
 //    JOG Z <mm>                  ruch osi Z do zadanej wysokosci
 //    IK X<f> Y<f> [E0|E1]        tylko obliczenie IK (bez ruchu) -> OK J1=.. J2=..
@@ -324,6 +328,31 @@ void setToolPosition(float deg) {
   const long steps = lroundf(deg * STEPS_PER_DEG_TOOL);
   toolCableOffset += axisTool.position() - steps;
   axisTool.setPosition(steps);
+}
+
+// Czy TOOL moze stanac w tym polozeniu: limit osi i skret przewodu.
+bool toolReachable(float deg) {
+  const long steps = lroundf(deg * STEPS_PER_DEG_TOOL);
+  return steps >= lroundf(TOOL_MIN_DEG * STEPS_PER_DEG_TOOL) &&
+         steps <= lroundf(TOOL_MAX_DEG * STEPS_PER_DEG_TOOL) &&
+         labs(steps + toolCableOffset) <= lroundf(TOOL_CABLE_MAX_DEG * STEPS_PER_DEG_TOOL);
+}
+
+// Kat TOOL dajacy orientacje phi przy ramieniu (j1, j2): J3 = phi - J1 - J2.
+// Osie jada wspolnie, wiec phi zmienia sie po drodze rownomiernie, a gdy cel ma te
+// sama orientacje co start - wcale. TOOL ma tylko jeden obrot, dlatego liczy sie
+// najkrotszy obrot narzedzia; dluzszy (przeskok o 360 st.) obrocilby detalem.
+bool toolForOrientation(float phi, float j1, float j2, float& tool) {
+  const float now = j1Degrees() + j2Degrees() + toolDegrees();
+  float turn = fmodf(phi - now, 360.0f);
+  if (turn > 180.0f) turn -= 360.0f;
+  if (turn < -180.0f) turn += 360.0f;
+  tool = now + turn - j1 - j2;
+  if (toolReachable(tool)) return true;
+  // Pol obrotu: obie strony sa tak samo dlugie.
+  if (fabsf(turn) < 179.95f) return false;
+  tool -= turn > 0.0f ? 360.0f : -360.0f;
+  return toolReachable(tool);
 }
 
 void sendCollisionErr() {
@@ -778,16 +807,17 @@ void commandMove(const char* args) {
     sendErr(F("NOT_HOMED"), F("wykonaj HOME przed ruchem"));
     return;
   }
-  float x = NAN, y = NAN, z = NAN, tool = NAN, elbowFlag = 1.0f;
+  float x = NAN, y = NAN, z = NAN, tool = NAN, phi = NAN, elbowFlag = 1.0f;
   bool invalid = false;
   const bool hasX = parseParam(args, 'X', x, invalid);
   const bool hasY = parseParam(args, 'Y', y, invalid);
   const bool hasZ = parseParam(args, 'Z', z, invalid);
-  const bool hasTool = parseParam(args, 'T', tool, invalid);
+  bool hasTool = parseParam(args, 'T', tool, invalid);
+  const bool hasPhi = parseParam(args, 'P', phi, invalid);
   parseParam(args, 'E', elbowFlag, invalid);
 
-  if (!hasX || !hasY || invalid) {
-    sendErr(F("BAD_CMD"), F("uzycie: MOVE X<mm> Y<mm> [Z<mm>] [T<deg>] [E0|E1]"));
+  if (!hasX || !hasY || invalid || (hasTool && hasPhi)) {
+    sendErr(F("BAD_CMD"), F("uzycie: MOVE X<mm> Y<mm> [Z<mm>] [T<deg>|P<deg>] [E0|E1]"));
     return;
   }
   if (insideColumnExclusion(x, y)) {
@@ -824,6 +854,14 @@ void commandMove(const char* args) {
   }
   if (rejectBaseHit(j1, j2, hasZ ? z : zMillimeters())) return;
   if (hasTool && rejectCableTwist(lroundf(tool * STEPS_PER_DEG_TOOL))) return;
+  if (hasPhi) {
+    if (!toolForOrientation(phi, j1, j2, tool)) {
+      sendErr(F("JOINT_LIMIT"),
+              F("orientacja wymaga TOOL poza +-180 st. - najpierw obroc JOG TOOL"));
+      return;
+    }
+    hasTool = true;
+  }
 
   startCoordinatedMove(
       lroundf(j1 * STEPS_PER_DEG_J1),
@@ -834,7 +872,12 @@ void commandMove(const char* args) {
   Serial.print(F("OK J1="));
   Serial.print(j1, 3);
   Serial.print(F(" J2="));
-  Serial.println(j2, 3);
+  Serial.print(j2, 3);
+  if (hasPhi) {
+    Serial.print(F(" TOOL="));
+    Serial.print(tool, 3);
+  }
+  Serial.println();
 }
 
 void commandJog(const char* args) {

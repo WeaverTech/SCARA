@@ -28,6 +28,16 @@ class Segment:
     z: Optional[float]
     j1: float
     j2: float
+    phi: Optional[float] = None  # orientacja narzedzia [st.], gdy jest prowadzona
+
+
+@dataclass
+class Orientation:
+    """Prowadzenie orientacji phi = J1 + J2 + J3 wzdluz calej prostej."""
+
+    start_tool: float             # J3 na starcie
+    phi: Optional[float] = None   # docelowa; None = utrzymaj poczatkowa
+    cable_offset: float = 0.0
 
 
 class PathError(ValueError):
@@ -43,7 +53,7 @@ def linear_path(
     z0: Optional[float] = None, z1: Optional[float] = None,
     elbow_up: bool = True, segment_mm: float = SEGMENT_MM,
     start_joints: Optional[Tuple[float, float]] = None,
-    tool: bool = False,
+    tool: bool = False, orientation: Optional[Orientation] = None,
 ) -> List[Segment]:
     """Dzieli prosta (x0,y0)->(x1,y1) na segmenty z gotowym IK.
 
@@ -52,6 +62,7 @@ def linear_path(
     start_joints: biezace (J1, J2) - pozwala sprawdzic strefe kolizji J1-J2
     takze w pierwszym segmencie (np. przy zmianie konfiguracji lokcia).
     tool: chwytak zalozony - ostrzejsze limity i zakaz nisko nad podstawa (wymaga z0).
+    orientation: phi zmienia sie rownomiernie wzdluz prostej (wymaga start_joints).
     """
     dist = math.hypot(x1 - x0, y1 - y0)
     n = max(1, math.ceil(dist / segment_mm))
@@ -90,7 +101,27 @@ def linear_path(
         segments.append(Segment(x=x, y=y, z=z, j1=j1, j2=j2))
     if start_joints is None:
         return segments
+    if orientation is not None:
+        _orient(segments, start_joints, orientation)
     return _merge(segments, (x0, y0), (x1, y1), start_joints, z0, tool)
+
+
+def _orient(segments: List[Segment], start: Tuple[float, float], o: Orientation) -> None:
+    """Uzupelnia phi i sprawdza J3 = phi - J1 - J2 w kazdym punkcie trasy."""
+    begin = start[0] + start[1] + o.start_tool
+    turns = (0.0,) if o.phi is None else kin.shortest_turns(o.phi - begin)
+    failure = ""
+    for turn in turns:
+        for i, seg in enumerate(segments, 1):
+            seg.phi = begin + turn * i / len(segments)
+            j3 = seg.phi - seg.j1 - seg.j2
+            if not kin.tool_reachable(j3, o.cable_offset):
+                failure = (f"orientacja wymaga TOOL = {j3:.0f} st. przy ({seg.x:.0f}, "
+                           f"{seg.y:.0f}) - poza zakresem +-180, najpierw obroc TOOL")
+                break
+        else:
+            return
+    raise PathError("JOINT_LIMIT", failure)
 
 
 def _merge(fine: List[Segment], a: Tuple[float, float], b: Tuple[float, float],

@@ -18,6 +18,13 @@ StepType = Literal[
 ]
 
 
+# Orientacja narzedzia w ruchu do punktu:
+#   joint - J3 = kat TOOL zapisany w punkcie (dotychczasowe zachowanie)
+#   keep  - phi = J1 + J2 + J3 ma zostac taka jak przed ruchem
+#   phi   - phi = Step.phi, a bez niej orientacja zapisana w punkcie
+OrientMode = Literal["joint", "keep", "phi"]
+
+
 class Point(BaseModel):
     name: str = Field(min_length=1, max_length=48)
     x: float
@@ -33,6 +40,8 @@ class Step(BaseModel):
     type: StepType
     point: Optional[str] = None    # nazwa punktu (move_joint / move_linear / move_over)
     value: Optional[float] = None  # move_z, move_over: mm, tool: deg, grip: 0/1, jaw: mm, wait: s
+    orient: OrientMode = "joint"   # tylko kroki ruchu do punktu
+    phi: Optional[float] = None    # [deg], dla orient = "phi"
 
 
 class Program(BaseModel):
@@ -57,12 +66,15 @@ class MoveRequest(BaseModel):
     tool: Optional[float] = None
     elbow_up: bool = True
     linear: bool = False
+    orient: OrientMode = "joint"
+    phi: Optional[float] = None
 
 
 class CartesianJogRequest(BaseModel):
     dx: float = 0.0
     dy: float = 0.0
     straight_elbow_up: bool = True
+    keep_orientation: bool = False
 
 
 class SpeedRequest(BaseModel):

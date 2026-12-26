@@ -1,6 +1,6 @@
 # SCARA — okablowanie
 
-Dla firmware **SCARA-FW 2.5** (`src/main/config.h`), modelu `SCARA_FRAME_V3` v25 i chwytaka v3. Stan: 2026-12-26.
+Dla firmware **SCARA-FW 2.6** (`src/main/config.h`), modelu `SCARA_FRAME_V3` v25 i chwytaka v3. Stan: 2026-12-26.
 Robot w tej wersji nie jest zbudowany: nic poniżej nie zostało sprawdzone na sprzęcie.
 
 Sprzęt: Arduino Mega 2560, 4× TB6600, 4× NEMA17, serwo MG90S, 3× krańcówka-mikrostyk (typ Ender 3), zasilacz 24 V 8,3 A.

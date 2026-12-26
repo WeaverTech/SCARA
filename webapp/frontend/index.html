@@ -83,6 +83,7 @@ main {
   padding: 8px 12px; border-radius: 8px; font-weight: 700; pointer-events: none;
   background: var(--warn); color: #3a2600;
 }
+#steps-list .grow { white-space: normal; }
 [hidden] { display: none !important; }
 #canvas-wrap canvas { width: 100%; background: #0a0e12; border-radius: 8px; border: 1px solid var(--border); display: block; }
 #pos-readout {
@@ -188,6 +189,11 @@ input[type=range] { accent-color: var(--accent); }
       <label class="inline" style="margin-top:6px">
         <input type="checkbox" id="elbow-up" checked> łokieć "up" <small style="color:var(--muted)">(tylko gdy J2 = 0, inaczej zostaje bieżąca strona)</small>
       </label>
+      <label class="inline" style="margin-top:6px"
+        title="Chwytak nie obraca się razem z ramieniem: J3 = φ − J1 − J2. Działa dla jogu X/Y i przycisków Go.">
+        <input type="checkbox" id="keep-orientation"> utrzymuj orientację narzędzia
+        <small style="color:var(--muted)">(φ = <span id="val-phi">—</span>)</small>
+      </label>
     </div>
 
     <div class="subsection inline">
@@ -267,6 +273,13 @@ input[type=range] { accent-color: var(--accent); }
       </select>
       <select id="step-point" style="display:none"></select>
       <input type="number" id="step-value" step="0.1" value="0" style="display:none">
+      <select id="step-orient" style="display:none" title="φ = J1 + J2 + TOOL: kierunek narzędzia względem podstawy">
+        <option value="joint">TOOL jak w punkcie</option>
+        <option value="keep">utrzymaj orientację</option>
+        <option value="point">orientacja φ z punktu</option>
+        <option value="phi">orientacja φ [°]:</option>
+      </select>
+      <input type="number" id="step-phi" step="1" value="0" style="display:none">
       <button id="btn-add-step">+ krok</button>
     </div>
     <ul class="list" id="steps-list"></ul>

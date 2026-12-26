@@ -64,3 +64,22 @@ def test_ik_vectors(v):
         assert kin.inverse(v["x"], v["y"], up) == pytest.approx((v["J1"], v["J2"]), abs=1e-3)
     for key, tool in (("status_bez_chwytaka", False), ("status_z_chwytakiem", True)):
         assert (kin.validate_point(v["x"], v["y"], up, tool, v["z"]) or "OK") == v[key]
+
+
+def test_ik_vectors_in_firmware(tmp_path):
+    """Te same wektory przez IK w main.ino (float): 0.01 st."""
+    from test_firmware import build, replies, run
+    for flag, key in (("GRIPPER_MOUNTED=0", "status_bez_chwytaka"),
+                      ("GRIPPER_MOUNTED=1", "status_z_chwytakiem")):
+        cases = [v for v in VECTORS["ik"] if v["z"] >= -88]
+        out = run(build(tmp_path / flag[-1], flag),
+                  [f"IK X{v['x']} Y{v['y']} E{v['E']}" for v in cases])
+        for v, line in zip(cases, replies(out)):
+            if v["J1"] is None:
+                assert line.startswith("ERR OUT_OF_REACH"), v["id"]
+                continue
+            got = dict(t.split("=") for t in line.split()[1:])
+            j1, j2 = float(got["J1"]), float(got["J2"])
+            assert abs((j1 - v["J1"] + 180) % 360 - 180) < 0.01, v["id"]
+            assert j2 == pytest.approx(v["J2"], abs=0.01), v["id"]
+            assert (got["REACHABLE"] == "1") == (v[key] == "OK"), v["id"]

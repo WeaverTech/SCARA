@@ -5,7 +5,7 @@ Lokalna aplikacja webowa do sterowania robotem SCARA w stylu teach-pendant
 
 Polaczenie z robotem jest **przewodowe** - backend dziala na komputerze
 podlaczonym kablem USB do Arduino Mega, a GUI otwierasz w przegladarce pod
-`http://localhost:8000`. Wymaga firmware **SCARA-FW 2.5** (`../src/main/`).
+`http://localhost:8000`. Wymaga firmware **SCARA-FW 2.6** (`../src/main/`).
 
 ## Uruchomienie
 
@@ -48,8 +48,8 @@ stronie nie:
    `index.html` z dysku).
 3. Kliknij **⟳**, wybierz **ten sam COM** co Tools → Port w IDE (nie `sim`).
 4. Kliknij **Polacz**. W konsoli na dole powinny pojawic sie linie
-   `READY SCARA-FW 2.5` oraz `OK PONG`.
-5. Jesli widzisz `NO_RESPONSE`: wgraj ponownie `src/main/` (firmware 2.5),
+   `READY SCARA-FW 2.6` oraz `OK PONG`.
+5. Jesli widzisz `NO_RESPONSE`: wgraj ponownie `src/main/` (firmware 2.6),
    baud 115200, bez otwartego monitora szeregowego.
 
 ## Funkcje
@@ -71,6 +71,9 @@ stronie nie:
   czekaj) + liczba powtorzen; Run/Pauza/Wznow/Stop z podswietlaniem kroku;
   zapis w `data/programs.json`. Caly program jest sprawdzany przy zapisie (punkty, zakresy)
   i przed startem (takze kolizje na trasie z biezacej pozycji).
+- **Orientacja narzedzia**: przelacznik przy jogu XY oraz ustawienie w kazdym kroku ruchu
+  programu (TOOL jak w punkcie, utrzymaj, orientacja z punktu, zadany kat). TOOL kompensuje
+  wtedy J1 + J2 przez caly ruch. Starsze programy dzialaja bez zmian.
 - **Interpolacja liniowa**: cala trasa sprawdzana co 2 mm przed startem (zasieg, limity
   stawow, strefy kolizji) i dzielona na mozliwie dlugie segmenty, z odchylka toru do 0.2 mm.
 - **Widok 3D** (Three.js z `frontend/vendor/three`, dziala bez internetu): siatki z
