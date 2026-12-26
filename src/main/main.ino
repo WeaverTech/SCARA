@@ -1156,10 +1156,10 @@ void setup() {
                   LIMIT_ACTIVE_STATE == LOW ? FALLING : RISING);
 
   motion.begin();
-  axisJ1.begin(false);
-  axisJ2.begin(J2_DIR_INVERTED != 0);  // TODO geometria P1
-  axisZ.begin(false);
-  axisTool.begin(false);
+  axisJ1.begin(J1_DIR_INVERTED != 0);
+  axisJ2.begin(J2_DIR_INVERTED != 0);
+  axisZ.begin(Z_DIR_INVERTED != 0);
+  axisTool.begin(TOOL_DIR_INVERTED != 0);
 
   gripperServo.attach(GRIPPER_SERVO_PIN);
   setJawSpread(JAW_MAX_SPREAD_MM);

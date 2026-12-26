@@ -78,8 +78,8 @@ def firmware_timed(tmp_path_factory):
     return build(tmp_path_factory.mktemp("fw") / "fw_timed", "STUB_TIMED=1")
 
 
-def run(binary, commands, start=(0, 0, 0), motor_j2=1):
-    res = subprocess.run([str(binary), *map(str, start), str(motor_j2)],
+def run(binary, commands, start=(0, 0, 0), motors=(1, 1, 1, 1)):
+    res = subprocess.run([str(binary), *map(str, start), *map(str, motors)],
                          input="\n".join(commands) + "\n",
                          capture_output=True, text=True, timeout=60, check=True)
     return res.stdout
@@ -232,20 +232,47 @@ def test_home_j1_requires_j2(firmware):
     assert r[1:] == ["OK", "OK"]
 
 
-def test_homing_travel_is_bounded(firmware):
-    """Silnik J2 w zla strone (P1): blad po najwyzej jednym zakresie osi."""
-    out = run(firmware, ["HOME J2"], motor_j2=-1)
-    assert replies(out)[0].startswith("ERR HOMING_FAIL")
-    assert abs(motor_steps(out)[0][1]) <= 247 * 33.3334
+AXES = ("J1", "J2", "Z", "TOOL")
 
 
-def test_j2_direction_single_constant(tmp_path):
-    """Przy odwroconym silniku wystarczy J2_DIR_INVERTED=1."""
-    fw = build(tmp_path / "fw_inv", "J2_DIR_INVERTED=1")
-    out = run(fw, ["HOME", "MOVE X200 Y50 E1"], motor_j2=-1)
+@pytest.mark.parametrize("axis", range(4), ids=AXES)
+def test_direction_single_constant(tmp_path, axis):
+    """Odwrocony silnik: wystarczy 1 w <OS>_DIR_INVERTED, reszta bez zmian."""
+    motors = [1, 1, 1, 1]
+    motors[axis] = -1
+    fw = build(tmp_path / "fw_inv", f"{AXES[axis]}_DIR_INVERTED=1")
+    cmds = ["HOME", "JOG J1 0", "MOVE X200 Y50 Z20 T30 E1", "JOG J1 -100"]
+    out = run(fw, cmds, motors=motors)
     assert all(r.startswith("OK") for r in replies(out))
-    assert "#COLLISION" not in out
-    assert positions(out)[1][1] == pytest.approx(kin.inverse(200, 50)[1], abs=0.1)
+    assert no_contact(out)
+    assert positions(out)[2] == pytest.approx((*kin.inverse(200, 50), 20), abs=0.1)
+    # Fizyczne polozenia te same co przy silnikach krecacych zgodnie.
+    straight = run(build(tmp_path / "fw"), cmds)
+    assert motor_steps(out) == motor_steps(straight)
+
+
+@pytest.mark.parametrize("axis", range(4), ids=AXES)
+def test_wrong_direction_seen_in_jog(firmware, axis):
+    """Tak operator wykrywa zla stala przed HOME: JOGR rusza os w druga strone."""
+    cmd = [f"JOGR {AXES[axis]} 5"]
+    motors = [1, 1, 1, 1]
+    motors[axis] = -1
+    good = motor_steps(run(firmware, cmd))[0][axis]
+    assert good > 0
+    assert motor_steps(run(firmware, cmd, motors=motors))[0][axis] == -good
+
+
+@pytest.mark.parametrize("axis", ["J1", "J2", "Z"])
+def test_homing_wrong_direction_is_bounded(firmware, axis):
+    """Zly kierunek: HOME konczy sie bledem po najwyzej jednym zakresie osi."""
+    i = AXES.index(axis)
+    motors = [1, 1, 1, 1]
+    motors[i] = -1
+    cmds = ["HOME J2", "HOME J1"] if axis == "J1" else [f"HOME {axis}"]
+    out = run(firmware, cmds, motors=motors)
+    assert replies(out)[-1].startswith("ERR HOMING_FAIL")
+    travel = {"J1": 228.5 * 177.7778, "J2": 247 * 33.3334, "Z": 281 * 400}[axis]
+    assert abs(motor_steps(out)[-1][i]) <= travel + 1
 
 
 # ------------------------------------------------------- limity w ruchu
