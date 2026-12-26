@@ -23,6 +23,7 @@ import pybullet_data
 from kinematics import GEOMETRY, JointState, Pose, ScaraKinematics
 
 URDF_DIR = os.path.dirname(os.path.abspath(__file__))
+MASSLESS_LINKS = ("tool_tip", "table")
 JOINT_NAMES = ["z_lift", "shoulder", "elbow", "tool"]
 
 
@@ -43,6 +44,12 @@ def load_robot(gripper: bool = False) -> tuple[int, dict]:
         info = p.getJointInfo(robot, j)
         name = info[1].decode("utf-8")
         joint_index[name] = j
+        # Czlony bez masy (tool_tip, table) to tylko uklady odniesienia, a PyBullet
+        # daje im domyslnie 1 kg - na koncu ramienia zafalszowaloby to dynamike.
+        if info[12].decode("utf-8") in MASSLESS_LINKS:
+            p.changeDynamics(robot, j, mass=1e-6, localInertiaDiagonal=[1e-9] * 3)
+    mass = sum(p.getDynamicsInfo(robot, j)[0] for j in range(p.getNumJoints(robot)))
+    print(f"Masa czlonow: {mass:.3f} kg")
     return robot, joint_index
 
 
@@ -78,14 +85,14 @@ def run_demo(robot: int, joint_index: dict, kin: ScaraKinematics,
     waypoints = [
         Pose(x=0.20, y=0.05, z=0.10, phi=0.0),
         Pose(x=0.20, y=-0.05, z=0.10, phi=0.0),
-        Pose(x=0.12, y=-0.05, z=0.15, phi=0.0),
-        Pose(x=0.12, y=0.05, z=0.15, phi=0.0),
+        Pose(x=0.16, y=-0.05, z=0.15, phi=0.0),
+        Pose(x=0.16, y=0.05, z=0.15, phi=0.0),
     ]
     prev = None
     for wp in waypoints:
         q = kin.inverse(wp, elbow="up")
-        if q is None:
-            print(f"  [SKIP] punkt poza zasiegiem: {wp}")
+        if q is None or not kin.within_limits(q):
+            print(f"  [SKIP] punkt poza zasiegiem albo limitami stawow: {wp}")
             continue
         if prev is not None and kin.path_hits_collision_zone(prev, q):
             print(f"  [SKIP] kolizja z rama na trasie: {wp}")
