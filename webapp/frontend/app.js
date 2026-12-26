@@ -305,6 +305,10 @@ document.querySelectorAll("[data-cart]").forEach(b => b.onclick = () => guarded(
 }));
 
 $("btn-home").onclick = () => guarded(async () => {
+  // Bez wczesniejszego bazowania firmware nie zna katow i nie sprawdzi tego sam.
+  if (connected && !robotStatus.homed && !confirm(robotStatus.tool_mounted
+    ? "HOME z chwytakiem: czy J1 i J2 są ustawione w zakresie ±45°?\nInaczej palce uderzą w podstawę, a łokieć w ramę."
+    : "HOME: czy J1 jest ustawione w zakresie ±45°?\nInaczej łokieć uderzy w ramę.")) return;
   toast("Homing w toku…", true);
   await api("/api/home", "POST", {});
   toast("Homing zakończony", true);

@@ -453,7 +453,7 @@ def test_simulator_agrees_with_firmware(firmware):
 def test_simulator_agrees_with_firmware_with_gripper(firmware_tool):
     got, fw = agree(firmware_tool, transport.SimulatedTransport(gripper=True), [
         "HOME J2", "HOME J1", "HOME", "STATUS", "JOG J1 30", "JOG J2 110", "JOG Z -100",
-        "JOG Z -87", "HOME", "HOME Z", "JOG J2 0", "JOG Z -100", "JOG J2 100", "JOGR J2 60",
+        "JOG Z -87", "HOME Z", "HOME", "JOG J1 0", "JOG J2 0", "JOG Z -100", "JOG J2 100", "JOGR J2 60",
         "JOGR J2 -30", "MOVE X60 Y100 Z-95", "MOVE X60 Y100 Z0", "JOG Z -90", "JOG Z -80",
         "HOME Z", "JOG J1 0", "JOG J2 0", "HOME J2", "JOG J1 100", "JOG J2 77", "JOG J2 76",
         "SETHOME J1 0", "SETHOME J2 110", "SETHOME Z -100", "JOGR J2 -5", "JOGR Z 5", "JOGR Z -1"])
@@ -596,6 +596,10 @@ def test_gripper_constants_match_yaml(firmware_tool, constants):
     assert c["JAW_MAX_SPREAD_MM"] == 2 * TOOL["szczeka_X_mm"]["max"] == kin.JAW_MAX_SPREAD_MM
     assert c["JAW_MM_PER_DEG"] == pytest.approx(TOOL["serwo"]["mm_na_stopien"])
     assert TOOL["bazowanie"]["kolejnosc"][:2] == ["Z", "Z_na_0"]
+    start = TOOL["bazowanie"]["warunek_startu"]
+    assert c["TOOL_HOMING_MAX_ABS_J1_DEG"] == start["max_abs_J1_deg"]
+    assert c["TOOL_HOMING_MAX_ABS_J2_DEG"] == start["max_abs_J2_deg"]
+    assert kin.TOOL_HOMING_MAX_ABS_J2_DEG == start["max_abs_J2_deg"]
     assert c["TOOL_HOMING_Z_MM"] == kin.TOOL_HOMING_Z_MM == 0
     # Limity osi mieszcza sie w dopuszczalnym skrecie przewodow.
     turn = YAML["przewody"]["max_obrot_od_zera_deg"]
@@ -616,8 +620,8 @@ def test_gripper_j2_limit(firmware_tool, sign, j1, limit):
     assert no_contact(out)
 
 
-@pytest.mark.parametrize("start", [(0, 0, 0), (45, -110, 150), (-45, 0, -80), (-30, 20, 20),
-                                   (-15, 0, -60)])
+@pytest.mark.parametrize("start", [(0, 0, 0), (45, -45, 150), (-45, -45, -80), (-30, 20, 20),
+                                   (45, 45, -60), (-45, 45, 100)])
 def test_gripper_homing_order(firmware_tool, start):
     """Z -> Z na 0 -> J2 -> J2 na 0 -> J1 (YAML: narzedzie.bazowanie.kolejnosc)."""
     out = run(firmware_tool, ["HOME", "STATUS"], start)
@@ -645,13 +649,61 @@ def test_gripper_homing_j2_needs_known_z(firmware_tool, firmware):
     assert replies(run(firmware, ["HOME J2"]))[0] == "OK"      # bez chwytaka jak dotad
 
 
-def test_gripper_homing_refused_with_folded_arm(firmware_tool):
-    """Z zjechaloby palcami na podstawe."""
-    out = run(firmware_tool, ["HOME", "JOG J1 30", "JOG J2 110", "HOME", "HOME Z",
-                              "JOG J2 0", "HOME"])
+def test_tool_start_condition_keeps_fingers_off_base():
+    """Cale |J1|, |J2| <= 45 poza zakazem; nad podstawe TCP trafia od |J2| = 91."""
+    j1s = [i / 2 for i in range(-90, 91)]
+    assert min(kin.forward(a, b)[0] for a in j1s for b in j1s) > kin.TOOL_LOW_X_MAX_MM + 10
+    assert all(kin.tcp_distance_to_base(a, b / 2) > 0 for a in j1s for b in range(-181, 182))
+
+
+@pytest.mark.parametrize("j1, j2", [(30, 110), (0, 46), (-46, 0), (60, -80), (-102, 0)])
+def test_gripper_rehoming_straightens_arm_first(firmware_tool, j1, j2):
+    """Zbazowany robot sam ustawia J2 i J1 na 0, zanim Z zjedzie."""
+    out = run(firmware_tool, ["HOME", "JOG J1 0", f"JOG J1 {j1}", f"JOG J2 {j2}", "HOME"])
+    assert replies(out)[1:] == ["OK"] * 4 and no_contact(out)
+    last = out.split("> HOME")[-1]
+    moves = re.findall(r"#MOVE (\w+) ([+-])", last)
+    down = moves.index(("Z", "-"))
+    before = {a for a, _ in moves[:down]}
+    assert before == ({"J1"} if j1 else set()) | ({"J2"} if j2 else set())
+
+
+def test_gripper_rehoming_from_low_folded_arm(firmware_tool):
+    """Nisko i ze zlozonym ramieniem: najpierw Z w gore."""
+    out = run(firmware_tool, ["HOME", "JOG J1 0", "JOG Z -100", "JOG J2 60", "HOME"])
+    assert replies(out)[-1] == "OK" and no_contact(out)
+    assert re.findall(r"#MOVE (\w+ [+-])", out.split("> HOME")[-1])[:2] == ["Z +", "J2 -"]
+
+
+@pytest.mark.parametrize("cmd", ["HOME", "HOME Z"])
+@pytest.mark.parametrize("j1, j2, back", [(0, 60, "JOGR J2 -20"), (-50, 0, "JOGR J1 10")])
+def test_gripper_homing_refused_when_uncertain(firmware_tool, cmd, j1, j2, back):
+    out = run(firmware_tool, ["HOME", "JOG J1 0", f"JOG J1 {j1}", f"JOG J2 {j2}", "ESTOP",
+                              cmd, "ENABLE", back, cmd])
     r = replies(out)
-    assert r[3].startswith("ERR HOMING_FAIL") and r[4].startswith("ERR HOMING_FAIL")
-    assert r[6] == "OK" and no_contact(out)
+    assert r[5].startswith("ERR HOMING_FAIL")
+    assert positions(out)[5] == positions(out)[4]
+    assert r[8] == "OK" and no_contact(out)
+
+
+def test_gripper_home_z_alone_needs_straight_arm(firmware_tool, firmware):
+    cmds = ["HOME", "JOG J1 0", "JOG J2 60", "HOME Z"]
+    assert replies(run(firmware_tool, cmds))[-1].startswith("ERR HOMING_FAIL")
+    assert replies(run(firmware, cmds))[-1] == "OK"            # bez chwytaka jak dotad
+
+
+@pytest.mark.parametrize("start_j2", [-45, 0, 45])
+@pytest.mark.parametrize("stop", ["STOP", "ESTOP"])
+def test_gripper_first_homing_interrupted_in_j2(firmware_tool, start_j2, stop):
+    """J2 stanelo w nieznanym miejscu: HOME czeka na JOGR, a potem jest bezpieczny."""
+    out = run(firmware_tool, ["HOME", f"@J2=-85 {stop}", "HOME", "ENABLE", "JOGR J2 45", "HOME",
+                              "JOGR J2 45", "HOME"], start=(20, start_j2, -50))
+    r = all_replies(out)
+    assert r[0].startswith("ERR HOMING_FAIL przerwane")
+    assert no_contact(out)
+    assert r[-1] == "OK"
+    if start_j2 > -45:
+        assert r[2].startswith("ERR HOMING_FAIL chwytak")
 
 
 def test_machine_model_detects_base_hit(firmware_tool):
